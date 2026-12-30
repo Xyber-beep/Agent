@@ -84,15 +84,11 @@ class OverlayAnalyzer(
     private var textOk = false
     @Volatile var fit = false
     private var fitAt = 0L
-
-    private val bgSamples = arrayOf(
-        floatArrayOf(0.08f, 0.5f),
-        floatArrayOf(0.92f, 0.5f),
-        floatArrayOf(0.5f, 0.08f),
-        floatArrayOf(0.08f, 0.92f),
-        floatArrayOf(0.92f, 0.92f),
-        floatArrayOf(0.08f, 0.08f)
-    )
+    private var sessionLearned = false
+    private var bubbleRect = IntArray(4)
+    private var menuRect = IntArray(4)
+    private var hasBubbleRect = false
+    private var hasMenuRect = false
 
     private val sanPattern: Pattern = Pattern.compile(
         "(?<![A-Za-z0-9])(?:([Oo0]-[Oo0](?:-[Oo0])?)|[KQRBN\u2654-\u265F]?\\s?([a-h][1-8])[-x× ]?([a-h][1-8])(?:=[QRBN])?[+#]?|[KQRBN\u2654-\u265F]?[a-h]?[x×]?([a-h][1-8])(?:=[QRBN])?[+#]?)(?![a-z0-9])"
@@ -171,8 +167,10 @@ class OverlayAnalyzer(
             val textMode = callbacks.isTextMode()
             val side = callbacks.getSideMode()
 
+            updateOverlayRects()
+
             if (!manual && !(textMode && dark(bm, sw, sh)) &&
-                (force || ((!synced || (lostAt > 0 && nowMs - lostAt > 4000)) && nowMs - scanned > 3000))
+                (force || ((!synced || (lostAt > 0 && nowMs - lostAt > 2500)) && nowMs - scanned > 1800))
             ) {
                 val (bx, by, bs) = callbacks.getBoardBounds()
                 val w = min(sw, bm.width)
@@ -181,26 +179,22 @@ class OverlayAnalyzer(
                 val px = IntArray(w * h)
                 bm.getPixels(px, 0, w, 0, 0, w, h)
                 val q = bs / 8
-                var f = if (bx >= 0 && by >= 0 && q >= 8 && bx + q * 8 <= w && by + q * 8 <= h &&
-                    BoardDetector.edges(px, w, bx, by, q) >= 190
-                ) {
+                val keepLocked = bx >= 0 && by >= 0 && q >= 8 && bx + q * 8 <= w && by + q * 8 <= h &&
+                    (BoardDetector.edges(px, w, bx, by, q, 32) >= 130 ||
+                        BoardDetector.edges(px, w, bx, by, q, 20) >= 135)
+                var f = if (keepLocked) {
                     intArrayOf(bx, by, bs)
                 } else {
                     BoardDetector.find(px, w, h)
                 }
                 scanned = nowMs
                 if (f != null && locked && !force) {
-                    val ox = bx
-                    val oy = by
-                    val os = bs
-                    callbacks.setBoardBounds(f[0], f[1], f[2])
-                    val c = scan(bm)
+                    val c = scan(bm, f[0], f[1], f[2])
                     if (!same(board, c, flip) && !same(ChessUtils.startBoard(), c, false) &&
                         !same(ChessUtils.startBoard(), c, true)
                     ) {
-                        f = intArrayOf(ox, oy, os)
+                        f = intArrayOf(bx, by, bs)
                     }
-                    callbacks.setBoardBounds(ox, oy, os)
                 }
                 force = false
                 if (f != null) {
@@ -241,6 +235,7 @@ class OverlayAnalyzer(
                 failed = null
                 cache.clear()
                 pctCache.clear()
+                sessionLearned = false
                 engine.newGame()
                 callbacks.show(null, null)
                 saveGameState(hist, false)
@@ -287,13 +282,17 @@ class OverlayAnalyzer(
                 fresh = false
             }
             val g = last!!
-            if (!g.contentEquals(prev)) {
+            val diffSq = gridDiffCount(g, prev)
+            if (diffSq >= 2) {
                 since = nowMs
                 prev = g
                 continue
+            } else if (diffSq == 1) {
+                prev = g
+                if (nowMs - since < 600) continue
             }
             val still = nowMs - since
-            if (still < 50) continue
+            if (still < 60) continue
 
             if (textMode) {
                 val a = AutoAccessibilityService.instance
@@ -353,6 +352,9 @@ class OverlayAnalyzer(
             }
 
             var match = (textMode && textOk) || (synced && same(board, g, flip))
+            if (!match && synced && still >= 850 && sameSoft(board, g, flip)) {
+                match = true
+            }
             if (suspect != null) {
                 if (match) ghost = suspect
                 suspect = null
@@ -362,25 +364,31 @@ class OverlayAnalyzer(
             if (!synced) {
                 base = "startpos"
                 baseW = true
+                val startB = ChessUtils.startBoard()
+                val startMoves = ChessRules.legalMovesFrom("startpos", true, emptyList())
                 for (k in 0..1) {
                     if (synced) break
                     val fl = k == 1
                     if (side > 0 && fl != (side == 2)) continue
                     flip = fl
-                    if (same(ChessUtils.startBoard(), g, fl)) {
+                    if (same(startB, g, fl) || (still >= 650 && sameSoft(startB, g, fl))) {
+                        hist.clear()
+                        board = startB
                         synced = true
                     } else {
-                        for (m in engine.legalMoves(base, hist)) {
-                            if (same(ChessUtils.applyMove(ChessUtils.startBoard(), m, false), g, fl)) {
-                                board = ChessUtils.applyMove(ChessUtils.startBoard(), m, false)
+                        for (m in startMoves) {
+                            val nb = ChessUtils.applyMove(startB, m, true)
+                            if (same(nb, g, fl)) {
+                                hist.clear()
                                 hist.add(m)
+                                board = nb
                                 synced = true
                                 break
                             }
                         }
                     }
                 }
-                if (!synced && still >= 500 && !g.contentEquals(failed)) {
+                if (!synced && still >= 280 && !g.contentEquals(failed)) {
                     if (catchUp(hist, g)) {
                         synced = true
                         board = replay(hist)
@@ -388,32 +396,32 @@ class OverlayAnalyzer(
                         failed = g
                     }
                 }
-                if (!synced && still >= 700 && readPos(bm, g, null)) {
+                if (!synced && still >= 450 && readPos(bm, g, null)) {
                     hist.clear()
                     board = ChessUtils.rootBoard(base)
                     synced = true
                 }
                 if (!synced) {
-                    callbacks.say(if (still < 500) "Membaca papan…" else "Mulai dari posisi awal")
+                    callbacks.say(if (still < 600) "Membaca papan…" else "Mulai dari posisi awal")
                     continue
                 }
                 saveGameState(hist, true)
             } else if (!match) {
                 if (callbacks.getBestMoves() != null) {
-                    if (still < 180) continue
+                    if (still < 140) continue
                     suspect = g
                     callbacks.show(null, null)
-                    wait = nowMs + 90
+                    wait = nowMs + 80
                     continue
                 }
                 var found = false
                 if (!g.contentEquals(failed)) {
                     found = follow(hist, board, g, 2)
-                    if (!found && still >= 500) {
+                    if (!found && still >= 320) {
                         var k = 1
                         while (k <= 4 && k <= hist.size && !found) {
                             var n = ChessUtils.rootBoard(base)
-                            for (m in hist.subList(0, hist.size - k)) n = ChessUtils.applyMove(n, m, false)
+                            for (m in hist.subList(0, hist.size - k)) n = ChessUtils.applyMove(n, m, true)
                             if (same(n, g, flip)) {
                                 hist.subList(hist.size - k, hist.size).clear()
                                 found = true
@@ -423,7 +431,7 @@ class OverlayAnalyzer(
                         if (!found) failed = g
                     }
                 }
-                if (!found && still >= 500) {
+                if (!found && still >= 350) {
                     for (k in 0..1) {
                         if (found) break
                         if ((side == 0 || (k == 1) == (side == 2)) &&
@@ -434,6 +442,7 @@ class OverlayAnalyzer(
                             base = "startpos"
                             baseW = true
                             hist.clear()
+                            sessionLearned = false
                             GameStore.newSession()
                             cache.clear()
                             pctCache.clear()
@@ -441,7 +450,7 @@ class OverlayAnalyzer(
                         }
                     }
                 }
-                if (!found && still >= 900 && nowMs - retryAt > 3000) {
+                if (!found && still >= 500 && nowMs - retryAt > 1800) {
                     retryAt = nowMs
                     found = resume(hist, board, g) || catchUp(hist, g)
                     if (found) {
@@ -449,14 +458,14 @@ class OverlayAnalyzer(
                         pctCache.clear()
                     }
                 }
-                if (!found && still >= 900 && readPos(bm, g, board)) {
+                if (!found && still >= 550 && readPos(bm, g, board)) {
                     hist.clear()
                     cache.clear()
                     pctCache.clear()
                     found = true
                 }
                 if (!found) {
-                    if (still < 500) continue
+                    if (still < 450) continue
                     if (lostAt == 0L) {
                         lostAt = nowMs
                         callbacks.invalidateArrows()
@@ -502,7 +511,7 @@ class OverlayAnalyzer(
                     cache[key] = res.moves
                     pctCache[key] = res.percents
                 } catch (e: IOException) {
-                    Log.e("Rubychess", "Engine think failed", e)
+                    Log.e("ChessBlossom", "Engine think failed", e)
                     callbacks.say("Restart engine: ${(e.message ?: "error").take(24)}")
                     engine.start(OverlayService.engine, base)
                 }
@@ -526,9 +535,18 @@ class OverlayAnalyzer(
         }
     }
 
+    private fun gridDiffCount(a: IntArray, b: IntArray?): Int {
+        if (b == null || a.size != b.size) return 64
+        var d = 0
+        for (i in a.indices) {
+            if (a[i] != b[i]) d++
+        }
+        return d
+    }
+
     private fun replay(h: List<String>): CharArray {
         var b = ChessUtils.rootBoard(base)
-        for (m in h) b = ChessUtils.applyMove(b, m, false)
+        for (m in h) b = ChessUtils.applyMove(b, m, true)
         return b
     }
 
@@ -545,35 +563,96 @@ class OverlayAnalyzer(
                 else -> 2
             }
             if (v < 0) {
-                if (++q > 4) return false
+                if (++q > 6) return false
                 continue
             }
-            if (v != w && (v == 0 || w == 0 || ++cm > 1)) return false
+            if (v != w && (v == 0 || w == 0 || ++cm > 2)) return false
         }
         return true
     }
 
+    private fun sameSoft(b: CharArray, seen: IntArray, fl: Boolean): Boolean {
+        var miss = 0
+        var hiddenCnt = 0
+        for (i in 0 until 64) {
+            val f = i % 8
+            val r = i / 8
+            val v = seen[(if (fl) r else 7 - r) * 8 + if (fl) 7 - f else f]
+            if (v < 0) {
+                if (++hiddenCnt > 8) return false
+                continue
+            }
+            val w = when {
+                b[i] == '0' -> 0
+                b[i].isUpperCase() -> 1
+                else -> 2
+            }
+            if (v != w && ++miss > 2) return false
+        }
+        return true
+    }
+
+    private fun updateOverlayRects() {
+        val views = callbacks.isBubbleOrMenuVisible()
+        hasBubbleRect = false
+        hasMenuRect = false
+        val o = IntArray(2)
+        views.getOrNull(0)?.let { v ->
+            if (v.isAttachedToWindow && v.visibility == View.VISIBLE && v.width > 0) {
+                try {
+                    v.getLocationOnScreen(o)
+                    bubbleRect[0] = o[0]
+                    bubbleRect[1] = o[1]
+                    bubbleRect[2] = o[0] + v.width
+                    bubbleRect[3] = o[1] + v.height
+                    hasBubbleRect = true
+                } catch (_: Exception) {}
+            }
+        }
+        views.getOrNull(1)?.let { v ->
+            if (v.isAttachedToWindow && v.visibility == View.VISIBLE && v.width > 0) {
+                try {
+                    v.getLocationOnScreen(o)
+                    menuRect[0] = o[0]
+                    menuRect[1] = o[1]
+                    menuRect[2] = o[0] + v.width
+                    menuRect[3] = o[1] + v.height
+                    hasMenuRect = true
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
     private fun scan(m: Bitmap): IntArray {
         val (bx, by, bs) = callbacks.getBoardBounds()
+        return scan(m, bx, by, bs)
+    }
+
+    private fun scan(m: Bitmap, bx: Int, by: Int, bs: Int): IntArray {
         val s = bs / 8f
         val src = object : BoardDetector.Px {
             override fun get(x: Float, y: Float): Int = px(m, x, y)
-            override fun hid(x: Float, y: Float): Boolean = hidden(x - bx, y - by, s)
+            override fun hid(x: Float, y: Float): Boolean = hiddenScreen(x, y, bx, by, bs, s)
         }
         return IntArray(64) { i ->
             val x = bx + (i % 8) * s
             val y = by + (i / 8) * s
-            var e = 0
-            while (e < bgSamples.size - 1 &&
-                hidden(x + s * bgSamples[e][0] - bx, y + s * bgSamples[e][1] - by, s)
-            ) e++
-            BoardDetector.cell(src, x, y, s, px(m, x + s * bgSamples[e][0], y + s * bgSamples[e][1]))
+            BoardDetector.cell(src, x, y, s, BoardDetector.medianBg(src, x, y, s))
         }
     }
 
-    private fun hidden(x: Float, y: Float, s: Float): Boolean {
+    private fun hiddenScreen(sx: Float, sy: Float, bx: Int, by: Int, bs: Int, s: Float): Boolean {
+        if (hasBubbleRect && sx >= bubbleRect[0] - 4 && sx <= bubbleRect[2] + 4 &&
+            sy >= bubbleRect[1] - 4 && sy <= bubbleRect[3] + 4
+        ) return true
+        if (hasMenuRect && sx >= menuRect[0] - 4 && sx <= menuRect[2] + 4 &&
+            sy >= menuRect[1] - 4 && sy <= menuRect[3] + 4
+        ) return true
+        return hidden(sx - bx, sy - by, s, bs)
+    }
+
+    private fun hidden(x: Float, y: Float, s: Float, bs: Int): Boolean {
         val ms = callbacks.getBestMoves() ?: return false
-        val (bx, by, bs) = callbacks.getBoardBounds()
         val sq = bs / 8f
         for (n in ms.indices) {
             val mv = ms[n]
@@ -626,11 +705,11 @@ class OverlayAnalyzer(
         val s = bs / 8f
         val src = object : BoardDetector.Px {
             override fun get(x: Float, y: Float): Int = px(m, x, y)
-            override fun hid(x: Float, y: Float): Boolean = hidden(x - bx, y - by, s)
+            override fun hid(x: Float, y: Float): Boolean = hiddenScreen(x, y, bx, by, bs, s)
         }
         val x = bx + (cell % 8) * s
         val y = by + (cell / 8) * s
-        return BoardDetector.shape(src, x, y, s, px(m, x + s * 0.08f, y + s * 0.5f))
+        return BoardDetector.shape(src, x, y, s, BoardDetector.medianBg(src, x, y, s))
     }
 
     private fun cellOf(i: Int): Int {
@@ -640,7 +719,8 @@ class OverlayAnalyzer(
     }
 
     private fun learn(m: Bitmap, b: CharArray) {
-        if (hasTpl() && SystemClock.uptimeMillis() - learnedAt < 5000) return
+        if (sessionLearned && hasTpl() && SystemClock.uptimeMillis() - learnedAt < 5000) return
+        sessionLearned = true
         learnedAt = SystemClock.uptimeMillis()
         for (i in 0 until 64) {
             val k = "PNBRQKpnbrqk".indexOf(b[i])
@@ -823,7 +903,7 @@ class OverlayAnalyzer(
 
     private fun solve(hist: List<String>, t: List<String>, g: IntArray): List<String>? {
         val gen = object : MoveTracker.Gen {
-            override fun legal(h: List<String>): List<String> = engine.legalMoves(base, h)
+            override fun legal(h: List<String>): List<String> = ChessRules.legalMovesFrom(base, baseW, h)
             override fun board(h: List<String>): CharArray = replay(h)
         }
         val sq = MoveTracker.squares(t)
@@ -874,13 +954,14 @@ class OverlayAnalyzer(
         val side = callbacks.getSideMode()
         base = "startpos"
         baseW = true
+        val startPos = ChessRules.fromBase("startpos", true)
         for (d in 2..6) {
             for (k in 0..1) {
                 val fl = k == 1
-                if ((side > 0 && fl != (side == 2)) || ChessUtils.miss(ChessUtils.startBoard(), g, fl) > 2 * d + 1) continue
+                if ((side > 0 && fl != (side == 2)) || ChessUtils.miss(startPos.board, g, fl) > 2 * d + 1) continue
                 val l = mutableListOf<String>()
-                budget = 1500
-                if (seek(l, ChessUtils.startBoard(), g, d, fl)) {
+                budget = 4000
+                if (seek(l, startPos, g, d, fl)) {
                     h.clear()
                     h.addAll(l)
                     flip = fl
@@ -893,25 +974,27 @@ class OverlayAnalyzer(
         return false
     }
 
-    private fun seek(h: MutableList<String>, b: CharArray, g: IntArray, left: Int, fl: Boolean): Boolean {
-        if (left == 0) return same(b, g, fl)
+    private fun seek(h: MutableList<String>, pos: ChessRules.Position, g: IntArray, left: Int, fl: Boolean): Boolean {
+        if (left == 0) return same(pos.board, g, fl)
         if (--budget < 0) return false
-        for (m in engine.legalMoves(base, h)) {
-            val n = ChessUtils.applyMove(b, m, false)
-            if (ChessUtils.miss(n, g, fl) > 2 * (left - 1) + 1) continue
+        for (m in pos.legalMoves()) {
+            val next = pos.apply(m)
+            if (ChessUtils.miss(next.board, g, fl) > 2 * (left - 1) + 1) continue
             h.add(m)
-            if (seek(h, n, g, left - 1, fl)) return true
+            if (seek(h, next, g, left - 1, fl)) return true
             h.removeAt(h.size - 1)
         }
         return false
     }
 
     private fun resume(h: MutableList<String>, b: CharArray, g: IntArray): Boolean {
+        var pos = ChessRules.fromBase(base, baseW)
+        for (m in h) pos = pos.apply(m)
         for (d in 3..4) {
             if (ChessUtils.miss(b, g, flip) > 2 * d + 1) continue
             val l = h.toMutableList()
-            budget = 1500
-            if (seek(l, b, g, d, flip)) {
+            budget = 4000
+            if (seek(l, pos, g, d, flip)) {
                 h.clear()
                 h.addAll(l)
                 return true
@@ -921,17 +1004,25 @@ class OverlayAnalyzer(
     }
 
     private fun follow(h: MutableList<String>, b: CharArray, g: IntArray, depth: Int): Boolean {
-        val l = engine.legalMoves(base, h)
+        var pos = ChessRules.fromBase(base, baseW)
+        for (m in h) pos = pos.apply(m)
+        return followPos(h, pos, g, depth)
+    }
+
+    private fun followPos(h: MutableList<String>, pos: ChessRules.Position, g: IntArray, depth: Int): Boolean {
+        val l = pos.legalMoves()
         for (m in l) {
-            if (same(ChessUtils.applyMove(b, m, false), g, flip)) {
+            val next = pos.apply(m)
+            if (same(next.board, g, flip)) {
                 h.add(m)
                 return true
             }
         }
         if (depth > 1) {
             for (m in l) {
+                val next = pos.apply(m)
                 h.add(m)
-                if (follow(h, ChessUtils.applyMove(b, m, false), g, depth - 1)) return true
+                if (followPos(h, next, g, depth - 1)) return true
                 h.removeAt(h.size - 1)
             }
         }

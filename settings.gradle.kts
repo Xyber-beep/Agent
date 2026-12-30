@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Rubychess"
+rootProject.name = "Chess blossom"
 include(":app")

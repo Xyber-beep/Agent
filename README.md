@@ -1,13 +1,17 @@
-# Rubychess
+# Chess blossom
 
-Kotlin + Jetpack Compose chess analysis overlay powered by official **Stockfish** engines (`arm64-v8a` and `armeabi-v7a`) with a **Material Design 3** interface and customizable color themes.
+Kotlin + Jetpack Compose chess analysis overlay powered by official **Stockfish** engines (`arm64-v8a` and `armeabi-v7a`) with a **Material Design 3** interface, full **custom color picker**, and upgraded online chessboard detection.
 
 ## Key Features
-- **Material Design 3 & Custom Color Themes**: Switch between **Ruby** (default), **Ocean**, **Emerald**, **Amber**, **Violet**, and **Dynamic** (Android 12+ Material You), plus **Dark / Light mode** toggle synced to the floating overlay.
-- **Touch-Passthrough Fix (Android 12–16)**: Arrow overlay opacity is strictly capped at `0.78f` (below Android's `0.8f` untrusted-touch block limit), bounded to the chessboard rectangle, uses `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL`, and hides when no arrows are active so touches always pass through cleanly.
+- **Material Design 3 & Custom Color Themes**: Choose between **Blossom** (default), **Ocean**, **Emerald**, **Amber**, **Violet**, **Dynamic** (Android 12+ Material You), or **Custom** (interactive Hue / Saturation / Brightness sliders + Hex `#RRGGBB` input + quick swatches), plus **Dark / Light mode** synced live to the floating overlay and arrows.
+- **Custom Overlay Bubble Icon**: Circular avatar icon in the floating overlay popup with live status indicator dot and theme-matched border ring.
+- **Upgraded Online Board Detection & Move Tracking**:
+  - Multi-scale adaptive board finder (supports dark, wood, low-contrast, tablet, and split-screen boards).
+  - Median edge background sampling + relative luminance piece classifier (handles Chess.com, Lichess, ivory/wood/colored pieces, move highlights, and legal-move dots).
+  - Pure-Kotlin instant legal move generator for lag-free `catchUp`, `follow`, and `resume` without stalling on Stockfish IPC.
+  - Per-square debounce and start-position fast recovery so ticking clocks or animations never trap the app on "Membaca papan…".
+- **Touch-Passthrough Fix (Android 12–16)**: Arrow overlay opacity is strictly capped at `0.78f` with `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL`, bounded to the board rect.
 - **Official Stockfish (`arm64-v8a` & `armeabi-v7a`)**:
-  - `SF 16 Lite` (`libsf16.so` + `libnet16.so`)
-  - `SF 18 Lite` (`libsf18.so` + `libnet18.so`)
-  - `SF 19` (`libstockfish.so` + custom `.nnue` upload via `OpenDocument`)
-- **Overlay & Autoplay**: Foreground `MediaProjection` service, automatic 8×8 board detection, manual calibration grid, MultiPV 12 top-3 arrows from distinct pieces with win-% pills, OCR & Accessibility move tracking, and two-tap autoplay.
-- **Game History & Replay (`Belajar`)**: Automatic local JSON cache (up to 50 recent games) with interactive flip-enabled chessboard replay.
+  - `SF 16 Lite` (`libsf16.so` + `libnet16.so`, small-net-only patched)
+  - `SF 18 Lite` (`libsf18.so` + `libnet18.so`, small-net-only patched)
+  - `SF 19` (`libstockfish.so` + custom `.nnue` upload)

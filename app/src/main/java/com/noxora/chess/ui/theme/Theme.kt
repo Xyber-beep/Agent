@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
 import com.noxora.chess.R
 
 enum class AppThemeId(
@@ -30,9 +31,14 @@ enum class AppThemeId(
     EMERALD("emerald", R.string.theme_emerald, Color(0xFF10B981), 0xFF10B981.toInt()),
     AMBER("amber", R.string.theme_amber, Color(0xFFF59E0B), 0xFFF59E0B.toInt()),
     VIOLET("violet", R.string.theme_violet, Color(0xFF8B5CF6), 0xFF8B5CF6.toInt()),
-    DYNAMIC("dynamic", R.string.theme_dynamic, Color(0xFFE11D48), 0xFFE11D48.toInt());
+    DYNAMIC("dynamic", R.string.theme_dynamic, Color(0xFFE11D48), 0xFFE11D48.toInt()),
+    CUSTOM("custom", R.string.theme_custom, Color(0xFFFF2D55), 0xFFFF2D55.toInt());
+
+    fun effectiveAccent(customColorArgb: Int): Int =
+        if (this == CUSTOM) (customColorArgb or 0xFF000000.toInt()) else accentHex
 
     companion object {
+        const val DEFAULT_CUSTOM_COLOR = 0xFFFF2D55.toInt()
         fun fromKey(key: String?): AppThemeId =
             entries.firstOrNull { it.key == key } ?: RUBY
     }
@@ -270,6 +276,88 @@ private fun violetLightScheme() = lightColorScheme(
     outlineVariant = Color(0xFFCAC4D0)
 )
 
+private fun hslColor(h: Float, s: Float, l: Float): Color =
+    Color(ColorUtils.HSLToColor(floatArrayOf(((h % 360f) + 360f) % 360f, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f))))
+
+private fun onColorFor(bg: Color): Color =
+    if (ColorUtils.calculateLuminance(bg.toArgb()) > 0.42) Color(0xFF111111) else Color.White
+
+private fun customDarkScheme(seedArgb: Int): ColorScheme {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(seedArgb or 0xFF000000.toInt(), hsl)
+    val h = hsl[0]
+    val s = hsl[1].coerceIn(0.15f, 1f)
+    val primary = hslColor(h, (s * 0.92f).coerceIn(0.35f, 0.95f), 0.72f)
+    val primaryContainer = hslColor(h, (s * 0.75f).coerceIn(0.20f, 0.85f), 0.27f)
+    val onPrimaryContainer = hslColor(h, (s * 0.80f).coerceIn(0.25f, 0.95f), 0.90f)
+    val secondary = hslColor(h, (s * 0.30f).coerceIn(0.08f, 0.45f), 0.78f)
+    val secondaryContainer = hslColor(h, (s * 0.25f).coerceIn(0.08f, 0.40f), 0.26f)
+    val tertiary = hslColor(h + 42f, (s * 0.65f).coerceIn(0.25f, 0.80f), 0.76f)
+    val bg = hslColor(h, (s * 0.22f).coerceIn(0.05f, 0.24f), 0.08f)
+    return darkColorScheme(
+        primary = primary,
+        onPrimary = onColorFor(primary),
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        onSecondary = onColorFor(secondary),
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = hslColor(h, (s * 0.40f).coerceIn(0.10f, 0.50f), 0.90f),
+        tertiary = tertiary,
+        background = bg,
+        onBackground = hslColor(h, 0.14f, 0.92f),
+        surface = bg,
+        onSurface = hslColor(h, 0.14f, 0.92f),
+        surfaceVariant = hslColor(h, 0.14f, 0.28f),
+        onSurfaceVariant = hslColor(h, 0.16f, 0.78f),
+        surfaceContainerLowest = hslColor(h, (s * 0.22f).coerceIn(0.04f, 0.22f), 0.06f),
+        surfaceContainerLow = hslColor(h, (s * 0.20f).coerceIn(0.05f, 0.22f), 0.11f),
+        surfaceContainer = hslColor(h, (s * 0.19f).coerceIn(0.05f, 0.21f), 0.13f),
+        surfaceContainerHigh = hslColor(h, (s * 0.18f).coerceIn(0.05f, 0.20f), 0.17f),
+        surfaceContainerHighest = hslColor(h, (s * 0.16f).coerceIn(0.05f, 0.19f), 0.21f),
+        outline = hslColor(h, 0.14f, 0.56f),
+        outlineVariant = hslColor(h, 0.14f, 0.28f)
+    )
+}
+
+private fun customLightScheme(seedArgb: Int): ColorScheme {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(seedArgb or 0xFF000000.toInt(), hsl)
+    val h = hsl[0]
+    val s = hsl[1].coerceIn(0.18f, 1f)
+    val primary = hslColor(h, (s * 0.90f).coerceIn(0.35f, 0.95f), 0.39f)
+    val primaryContainer = hslColor(h, (s * 0.80f).coerceIn(0.28f, 0.92f), 0.90f)
+    val onPrimaryContainer = hslColor(h, (s * 0.80f).coerceIn(0.25f, 0.95f), 0.14f)
+    val secondary = hslColor(h, (s * 0.28f).coerceIn(0.10f, 0.42f), 0.38f)
+    val secondaryContainer = hslColor(h, (s * 0.36f).coerceIn(0.12f, 0.55f), 0.90f)
+    val tertiary = hslColor(h + 42f, (s * 0.65f).coerceIn(0.25f, 0.80f), 0.38f)
+    val bg = hslColor(h, (s * 0.28f).coerceIn(0.06f, 0.30f), 0.98f)
+    return lightColorScheme(
+        primary = primary,
+        onPrimary = onColorFor(primary),
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        onSecondary = onColorFor(secondary),
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = hslColor(h, 0.30f, 0.15f),
+        tertiary = tertiary,
+        background = bg,
+        onBackground = hslColor(h, 0.18f, 0.12f),
+        surface = bg,
+        onSurface = hslColor(h, 0.18f, 0.12f),
+        surfaceVariant = hslColor(h, 0.20f, 0.90f),
+        onSurfaceVariant = hslColor(h, 0.16f, 0.30f),
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = hslColor(h, (s * 0.26f).coerceIn(0.06f, 0.28f), 0.96f),
+        surfaceContainer = hslColor(h, (s * 0.24f).coerceIn(0.06f, 0.26f), 0.94f),
+        surfaceContainerHigh = hslColor(h, (s * 0.22f).coerceIn(0.06f, 0.24f), 0.91f),
+        surfaceContainerHighest = hslColor(h, (s * 0.20f).coerceIn(0.05f, 0.22f), 0.89f),
+        outline = hslColor(h, 0.14f, 0.48f),
+        outlineVariant = hslColor(h, 0.18f, 0.80f)
+    )
+}
+
 private val RubyTypography = Typography(
     headlineLarge = TextStyle(
         fontFamily = RubyFontFamily,
@@ -329,8 +417,9 @@ private val RubyTypography = Typography(
 )
 
 @Composable
-fun RubychessTheme(
+fun ChessBlossomTheme(
     themeId: AppThemeId = AppThemeId.RUBY,
+    customColorArgb: Int = AppThemeId.DEFAULT_CUSTOM_COLOR,
     darkMode: Boolean = true,
     content: @Composable () -> Unit
 ) {
@@ -343,18 +432,16 @@ fun RubychessTheme(
                 if (darkMode) rubyDarkScheme() else rubyLightScheme()
             }
         }
+        AppThemeId.CUSTOM -> if (darkMode) customDarkScheme(customColorArgb) else customLightScheme(customColorArgb)
         AppThemeId.RUBY -> if (darkMode) rubyDarkScheme() else rubyLightScheme()
         AppThemeId.OCEAN -> if (darkMode) oceanDarkScheme() else oceanLightScheme()
         AppThemeId.EMERALD -> if (darkMode) emeraldDarkScheme() else emeraldLightScheme()
         AppThemeId.AMBER -> if (darkMode) amberDarkScheme() else amberLightScheme()
         AppThemeId.VIOLET -> if (darkMode) violetDarkScheme() else violetLightScheme()
     }
-    // Keep OverlayUiKit in sync with the active accent color
     MaterialTheme(
         colorScheme = scheme,
         typography = RubyTypography,
         content = content
     )
-    // Helper read when launching overlay
-    val _unused = scheme.primary.toArgb()
 }

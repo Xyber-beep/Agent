@@ -42,7 +42,8 @@ object OverlayUiKit {
         muted = uiPrefs.getBoolean("muted", false)
         darkMode = uiPrefs.getBoolean("dark_mode", true)
         val themeKey = uiPrefs.getString("theme_id", AppThemeId.RUBY.key)
-        accentColor = AppThemeId.fromKey(themeKey).accentHex
+        val customCol = uiPrefs.getInt("custom_color", AppThemeId.DEFAULT_CUSTOM_COLOR)
+        accentColor = AppThemeId.fromKey(themeKey).effectiveAccent(customCol)
 
         if (sp != null) return
         sp = SoundPool.Builder()
@@ -60,15 +61,26 @@ object OverlayUiKit {
     }
 
     fun applyTheme(accent: Int, dark: Boolean) {
-        accentColor = accent
+        accentColor = accent or 0xFF000000.toInt()
         darkMode = dark
     }
 
-    fun surfaceColor(): Int = if (darkMode) 0xF01E1B1E.toInt() else 0xF2FFF8F9.toInt()
-    fun chipColor(): Int = if (darkMode) 0xFF2D282C.toInt() else 0xFFEDE4E6.toInt()
+    fun surfaceColor(): Int {
+        val base = if (darkMode) 0xFF1A1719.toInt() else 0xFFFFFAFB.toInt()
+        val tinted = ColorUtils.blendARGB(base, accentColor, if (darkMode) 0.08f else 0.05f)
+        return ColorUtils.setAlphaComponent(tinted, if (darkMode) 0xF0 else 0xF4)
+    }
+    fun chipColor(): Int {
+        val base = if (darkMode) 0xFF2B2629.toInt() else 0xFFECE4E6.toInt()
+        return ColorUtils.blendARGB(base, accentColor, if (darkMode) 0.10f else 0.08f)
+    }
     fun textColor(): Int = if (darkMode) 0xFFF5ECEE.toInt() else 0xFF22191B.toInt()
     fun mutedColor(): Int = if (darkMode) 0xFFC7B8BC.toInt() else 0xFF6B5B5E.toInt()
-    fun outlineColor(): Int = if (darkMode) 0xFF473E42.toInt() else 0xFFD6C3C7.toInt()
+    fun outlineColor(): Int = ColorUtils.blendARGB(
+        if (darkMode) 0xFF473E42.toInt() else 0xFFD6C3C7.toInt(),
+        accentColor,
+        if (darkMode) 0.25f else 0.22f
+    )
 
     fun toggleMute(c: Context) {
         muted = !muted
@@ -108,27 +120,47 @@ object OverlayUiKit {
         setColor(accentColor)
     }
 
-    fun m3Bubble(c: Context, active: Boolean, dotColor: Int): android.graphics.drawable.LayerDrawable {
-        val base = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(if (active) accentColor else surfaceColor())
+    fun m3BubbleRing(c: Context, active: Boolean): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(Color.TRANSPARENT)
             setStroke(
-                dp(c, if (active) 2 else 1),
-                if (active) ColorUtils.blendARGB(accentColor, Color.WHITE, 0.35f) else accentColor
+                dp(c, if (active) 3 else 2),
+                if (active) ColorUtils.blendARGB(accentColor, Color.WHITE, 0.30f) else accentColor
             )
         }
-        val dotSize = dp(c, 12)
-        val dot = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
+
+    fun m3StatusDot(c: Context, dotColor: Int): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
             setColor(if (dotColor != 0) dotColor else OK)
             setStroke(dp(c, 2), surfaceColor())
         }
-        val ld = android.graphics.drawable.LayerDrawable(arrayOf(base, dot))
-        ld.setLayerSize(1, dotSize, dotSize)
-        ld.setLayerGravity(1, Gravity.TOP or Gravity.END)
-        val inset = dp(c, 2)
-        ld.setLayerInset(1, 0, inset, inset, 0)
-        return ld
+
+    fun circularLogoBitmap(c: Context, resId: Int, sizePx: Int): android.graphics.Bitmap? {
+        if (sizePx <= 0) return null
+        val src = android.graphics.BitmapFactory.decodeResource(c.resources, resId) ?: return null
+        val minSide = kotlin.math.min(src.width, src.height)
+        val xOff = (src.width - minSide) / 2
+        val yOff = (src.height - minSide) / 2
+        val square = if (xOff == 0 && yOff == 0) src else android.graphics.Bitmap.createBitmap(src, xOff, yOff, minSide, minSide)
+        val scaled = if (square.width == sizePx && square.height == sizePx) square
+        else android.graphics.Bitmap.createScaledBitmap(square, sizePx, sizePx, true)
+        val out = android.graphics.Bitmap.createBitmap(sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.BitmapShader(
+                scaled,
+                android.graphics.Shader.TileMode.CLAMP,
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+        val r = sizePx / 2f
+        canvas.drawCircle(r, r, r, paint)
+        if (scaled !== square && scaled !== src) scaled.recycle()
+        if (square !== src) square.recycle()
+        src.recycle()
+        return out
     }
 
     fun press(v: View) {

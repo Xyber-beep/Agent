@@ -264,7 +264,7 @@ class StockfishEngine(private val context: Context) {
     }
 
     companion object {
-        private const val TAG = "Rubychess"
+        private const val TAG = "ChessBlossom"
 
         fun nnueFile(c: Context): File = File(c.filesDir, "stockfish.nnue")
 

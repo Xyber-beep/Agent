@@ -1,4 +1,4 @@
-name: Build and Release Rubychess APK
+name: Build and Release Chess blossom APK
 
 on:
   push:
@@ -46,7 +46,7 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build Rubychess APK
+      - name: Build Chess blossom APK
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
@@ -56,7 +56,7 @@ jobs:
         run: |
           VERSION=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | cut -d'"' -f2)
           VERSION="${VERSION:-1.0}"
-          APK_OUT="Rubychess-v${VERSION}.apk"
+          APK_OUT="Chess-blossom-v${VERSION}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$APK_OUT"
           echo "apk=$APK_OUT" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -69,16 +69,16 @@ jobs:
       - name: Upload APK to Actions artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Rubychess-APK
+          name: Chess-blossom-APK
           path: ${{ steps.meta.outputs.apk }}
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: Rubychess ${{ steps.meta.outputs.tag }}
+          name: Chess blossom ${{ steps.meta.outputs.tag }}
           body: |
-            Automated build of **Rubychess** (`arm64-v8a` & `armeabi-v7a`) with bundled Stockfish engines (`SF 16 Lite`, `SF 18 Lite`, `SF 19`).
+            Automated build of **Chess blossom** (`arm64-v8a` & `armeabi-v7a`) with bundled Stockfish engines (`SF 16 Lite`, `SF 18 Lite`, `SF 19`), custom theme colors, and upgraded online board detection.
           files: ${{ steps.meta.outputs.apk }}
           draft: false
           prerelease: false

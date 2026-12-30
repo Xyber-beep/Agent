@@ -44,6 +44,7 @@ data class MainUiState(
     val autoThreads: Int = 2,
     val savedGameCount: Int = 0,
     val themeId: AppThemeId = AppThemeId.RUBY,
+    val customColorArgb: Int = AppThemeId.DEFAULT_CUSTOM_COLOR,
     val darkMode: Boolean = true,
     val deviceAbi: String = "arm64-v8a"
 )
@@ -54,7 +55,7 @@ data class LearnUiState(
     val selectedGame: GameRecord? = null
 )
 
-class RubychessViewModel(application: Application) : AndroidViewModel(application) {
+class ChessBlossomViewModel(application: Application) : AndroidViewModel(application) {
     private val app: Application = application
     private val prefs = app.getSharedPreferences("game", Context.MODE_PRIVATE)
     private val uiPrefs = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
@@ -95,10 +96,11 @@ class RubychessViewModel(application: Application) : AndroidViewModel(applicatio
         val games = GameStore.loadAll(app)
         val cacheBytes = GameStore.cacheSize(app)
         val savedTheme = AppThemeId.fromKey(uiPrefs.getString("theme_id", AppThemeId.RUBY.key))
+        val savedCustomColor = uiPrefs.getInt("custom_color", AppThemeId.DEFAULT_CUSTOM_COLOR)
         val savedDark = uiPrefs.getBoolean("dark_mode", true)
         val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
 
-        OverlayUiKit.applyTheme(savedTheme.accentHex, savedDark)
+        OverlayUiKit.applyTheme(savedTheme.effectiveAccent(savedCustomColor), savedDark)
 
         _mainState.update { cur ->
             cur.copy(
@@ -116,6 +118,7 @@ class RubychessViewModel(application: Application) : AndroidViewModel(applicatio
                 autoThreads = StockfishEngine.autoThreads(),
                 savedGameCount = games.size,
                 themeId = savedTheme,
+                customColorArgb = savedCustomColor,
                 darkMode = savedDark,
                 deviceAbi = primaryAbi
             )
@@ -125,14 +128,25 @@ class RubychessViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun selectTheme(themeId: AppThemeId) {
         uiPrefs.edit().putString("theme_id", themeId.key).apply()
-        OverlayUiKit.applyTheme(themeId.accentHex, _mainState.value.darkMode)
+        OverlayUiKit.applyTheme(themeId.effectiveAccent(_mainState.value.customColorArgb), _mainState.value.darkMode)
         OverlayService.themeChanged = true
         _mainState.update { it.copy(themeId = themeId) }
     }
 
+    fun setCustomColor(argb: Int) {
+        val solid = argb or 0xFF000000.toInt()
+        uiPrefs.edit()
+            .putString("theme_id", AppThemeId.CUSTOM.key)
+            .putInt("custom_color", solid)
+            .apply()
+        OverlayUiKit.applyTheme(solid, _mainState.value.darkMode)
+        OverlayService.themeChanged = true
+        _mainState.update { it.copy(themeId = AppThemeId.CUSTOM, customColorArgb = solid) }
+    }
+
     fun setDarkMode(dark: Boolean) {
         uiPrefs.edit().putBoolean("dark_mode", dark).apply()
-        OverlayUiKit.applyTheme(_mainState.value.themeId.accentHex, dark)
+        OverlayUiKit.applyTheme(_mainState.value.themeId.effectiveAccent(_mainState.value.customColorArgb), dark)
         OverlayService.themeChanged = true
         _mainState.update { it.copy(darkMode = dark) }
     }

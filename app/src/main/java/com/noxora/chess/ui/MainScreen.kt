@@ -1,5 +1,7 @@
 package com.noxora.chess.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.History
@@ -36,7 +39,6 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,10 +71,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +99,7 @@ fun MainScreen(
     onDeleteNnue: () -> Unit,
     onSelectSpeed: (Int) -> Unit,
     onSelectTheme: (AppThemeId) -> Unit,
+    onSetCustomColor: (Int) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onOpenLearn: () -> Unit,
     onToggleOverlay: () -> Unit
@@ -171,15 +177,18 @@ fun MainScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.TouchApp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                        Image(
+                            painter = painterResource(id = R.drawable.chess_blossom_logo),
+                            contentDescription = stringResource(R.string.app_name),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -475,8 +484,18 @@ fun MainScreen(
                     ) {
                         ThemeSwatchRow(
                             selected = state.themeId,
+                            customColorArgb = state.customColorArgb,
                             onSelect = onSelectTheme
                         )
+                        AnimatedVisibility(visible = state.themeId == AppThemeId.CUSTOM) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                CustomColorPicker(
+                                    initialColorArgb = state.customColorArgb,
+                                    onColorChanged = onSetCustomColor
+                                )
+                            }
+                        }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -586,6 +605,7 @@ fun MainScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -603,10 +623,16 @@ fun MainScreen(
                 }
                 ThemeSwatchRow(
                     selected = state.themeId,
-                    onSelect = {
-                        onSelectTheme(it)
-                    }
+                    customColorArgb = state.customColorArgb,
+                    onSelect = onSelectTheme
                 )
+                AnimatedVisibility(visible = state.themeId == AppThemeId.CUSTOM) {
+                    CustomColorPicker(
+                        initialColorArgb = state.customColorArgb,
+                        onColorChanged = onSetCustomColor,
+                        onDone = { showThemeSheet = false }
+                    )
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -633,8 +659,14 @@ fun MainScreen(
 @Composable
 private fun ThemeSwatchRow(
     selected: AppThemeId,
+    customColorArgb: Int,
     onSelect: (AppThemeId) -> Unit
 ) {
+    val rainbowSweep = remember {
+        Brush.sweepGradient(
+            listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -660,11 +692,12 @@ private fun ThemeSwatchRow(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (theme == AppThemeId.DYNAMIC) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                theme.swatch
+                        .then(
+                            when {
+                                theme == AppThemeId.CUSTOM && !isSelected -> Modifier.background(rainbowSweep)
+                                theme == AppThemeId.CUSTOM -> Modifier.background(Color(customColorArgb or 0xFF000000.toInt()))
+                                theme == AppThemeId.DYNAMIC -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                                else -> Modifier.background(theme.swatch)
                             }
                         )
                         .then(
@@ -686,6 +719,12 @@ private fun ThemeSwatchRow(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        theme == AppThemeId.CUSTOM -> Icon(
+                            imageVector = Icons.Rounded.Colorize,
+                            contentDescription = null,
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }

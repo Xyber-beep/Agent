@@ -22,13 +22,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noxora.chess.ui.ChessBlossomViewModel
 import com.noxora.chess.ui.LearnScreen
 import com.noxora.chess.ui.MainScreen
-import com.noxora.chess.ui.RubychessViewModel
-import com.noxora.chess.ui.theme.RubychessTheme
+import com.noxora.chess.ui.theme.ChessBlossomTheme
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: RubychessViewModel by viewModels()
+    private val viewModel: ChessBlossomViewModel by viewModels()
     private var showLearn by mutableStateOf(false)
 
     private val captureLauncher = registerForActivityResult(
@@ -81,8 +81,9 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
             }
 
-            RubychessTheme(
+            ChessBlossomTheme(
                 themeId = mainState.themeId,
+                customColorArgb = mainState.customColorArgb,
                 darkMode = mainState.darkMode
             ) {
                 if (showLearn) {
@@ -119,6 +120,7 @@ class MainActivity : ComponentActivity() {
                         onDeleteNnue = { viewModel.deleteNnue() },
                         onSelectSpeed = { viewModel.selectSpeed(it) },
                         onSelectTheme = { viewModel.selectTheme(it) },
+                        onSetCustomColor = { viewModel.setCustomColor(it) },
                         onToggleDarkMode = { viewModel.setDarkMode(it) },
                         onOpenLearn = {
                             viewModel.refresh()

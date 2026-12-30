@@ -29,6 +29,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.nio.ByteBuffer
@@ -91,7 +93,10 @@ class OverlayService : Service() {
     private var arrowView: OverlayArrowView? = null
     private var arrowLp: WindowManager.LayoutParams? = null
     private var frameView: View? = null
-    private var bubble: TextView? = null
+    private var bubble: FrameLayout? = null
+    private var bubbleRing: View? = null
+    private var bubbleDot: View? = null
+    private var bubbleLogoBmp: Bitmap? = null
     private var menu: LinearLayout? = null
     private var statusTv: TextView? = null
     private var speedLabelTv: TextView? = null
@@ -238,7 +243,7 @@ class OverlayService : Service() {
                 } catch (t: Throwable) {
                     if (!analyzer.running) break
                     failCount++
-                    Log.e("Rubychess", "Overlay loop error (#$failCount)", t)
+                    Log.e("ChessBlossom", "Overlay loop error (#$failCount)", t)
                     val detail = (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName).take(38)
                     say(if (failCount <= 2) "Memulihkan: $detail" else "Gagal: $detail")
                     val waitMs = min(4000L, 1000L + failCount * 500L)
@@ -379,14 +384,13 @@ class OverlayService : Service() {
 
     private fun updateBubbleDot() {
         ui.post {
-            val b = bubble ?: return@post
-            val dot = when {
+            val dotColor = when {
                 !screen -> OverlayUiKit.NO
                 engine == 2 && !StockfishEngine.hasNnue(this) -> OverlayUiKit.WARN
                 else -> OverlayUiKit.OK
             }
-            b.background = OverlayUiKit.m3Bubble(this, menuOpen, dot)
-            b.setTextColor(if (menuOpen) Color.WHITE else OverlayUiKit.textColor())
+            bubbleRing?.background = OverlayUiKit.m3BubbleRing(this, menuOpen)
+            bubbleDot?.background = OverlayUiKit.m3StatusDot(this, dotColor)
         }
     }
 
@@ -441,12 +445,38 @@ class OverlayService : Service() {
             }
         }
 
-        // 3. Circular Material 3 Floating Bubble
+        // 3. Circular Material 3 Floating Bubble with Chess blossom logo
         val size = OverlayUiKit.dp(this, 56)
-        bubble = OverlayUiKit.text(this, "♞", 24f, OverlayUiKit.textColor()).apply {
-            typeface = OverlayUiKit.f2
-            gravity = Gravity.CENTER
+        val pad = OverlayUiKit.dp(this, 2)
+        val logoSize = size - pad * 2
+        val dotSize = OverlayUiKit.dp(this, 13)
+        bubbleLogoBmp = OverlayUiKit.circularLogoBitmap(this, R.drawable.chess_blossom_logo, logoSize)
+        val logoView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = getString(R.string.app_name)
+            bubbleLogoBmp?.let { setImageBitmap(it) } ?: setImageResource(R.drawable.chess_blossom_logo)
+        }
+        val ringView = View(this)
+        val dotView = View(this)
+        bubbleRing = ringView
+        bubbleDot = dotView
+        bubble = FrameLayout(this).apply {
             elevation = OverlayUiKit.dpf(this@OverlayService, 6f)
+            addView(
+                logoView,
+                FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER)
+            )
+            addView(
+                ringView,
+                FrameLayout.LayoutParams(size, size, Gravity.CENTER)
+            )
+            addView(
+                dotView,
+                FrameLayout.LayoutParams(dotSize, dotSize, Gravity.TOP or Gravity.END).apply {
+                    topMargin = OverlayUiKit.dp(this@OverlayService, 1)
+                    rightMargin = OverlayUiKit.dp(this@OverlayService, 1)
+                }
+            )
         }
         bubblePos = overlayParams(size, size, 0).apply {
             x = sw - size - OverlayUiKit.dp(this@OverlayService, 14)
@@ -852,6 +882,8 @@ class OverlayService : Service() {
         for (v in listOfNotNull(arrowView, bubble, menu, frameView)) {
             if (v.isAttachedToWindow) wm.removeView(v)
         }
+        bubbleLogoBmp?.recycle()
+        bubbleLogoBmp = null
         super.onDestroy()
     }
 }

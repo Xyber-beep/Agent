@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Rubychess</string>
-    <string name="accessibility_service_label">Rubychess Aksesibilitas</string>
+    <string name="app_name">Chess blossom</string>
+    <string name="accessibility_service_label">Chess blossom Aksesibilitas</string>
     <string name="auto_desc">Untuk membaca teks papan dan autoplay ketukan kotak. Tidak menyimpan atau mengirim data apa pun.</string>
     <string name="hero_subtitle">Stockfish • Material Design 3 Overlay</string>
     <string name="section_permissions">IZIN</string>
@@ -23,12 +23,20 @@
     <string name="theme_title">Pilih tema warna</string>
     <string name="theme_subtitle">Mendukung mode gelap &amp; terang</string>
     <string name="theme_dark_mode">Mode gelap</string>
-    <string name="theme_ruby">Ruby</string>
+    <string name="theme_ruby">Blossom</string>
     <string name="theme_ocean">Ocean</string>
     <string name="theme_emerald">Emerald</string>
     <string name="theme_amber">Amber</string>
     <string name="theme_violet">Violet</string>
     <string name="theme_dynamic">Dinamis</string>
+    <string name="theme_custom">Custom</string>
+    <string name="theme_custom_title">Warna tema custom</string>
+    <string name="theme_custom_hint">Geser atau masukkan kode hex (#RRGGBB)</string>
+    <string name="theme_hue">Hue (Warna)</string>
+    <string name="theme_saturation">Saturasi</string>
+    <string name="theme_brightness">Kecerahan</string>
+    <string name="theme_hex_label">Kode Hex</string>
+    <string name="theme_apply">Terapkan</string>
     <string name="btn_upload_nnue">Upload NNUE</string>
     <string name="btn_upload_nnue_sf19">Upload NNUE (SF 19)</string>
     <string name="btn_replace_nnue">Ganti NNUE</string>
@@ -53,7 +61,7 @@
     <string name="learn_move_label">Langkah %1$d • %2$s</string>
     <string name="learn_half_move_count">%1$d / %2$d setengah-langkah</string>
     <string name="overlay_notif_channel">Overlay</string>
-    <string name="overlay_notif_title">Rubychess aktif</string>
+    <string name="overlay_notif_title">Chess blossom aktif</string>
     <string name="toast_sf19_needs_nnue">SF 19 butuh file .nnue, atau pilih SF 16/18 Lite</string>
     <string name="toast_nnue_ready">NNUE siap digunakan</string>
     <string name="nnue_copying_title">Menyimpan file NNUE…</string>

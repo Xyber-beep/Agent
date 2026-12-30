@@ -11,8 +11,8 @@ android {
         applicationId = "com.aistudio.noxorachess.kxmpzq"
         minSdk = 29
         targetSdk = 36
-        versionCode = 36
-        versionName = "36.0"
+        versionCode = 37
+        versionName = "37.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

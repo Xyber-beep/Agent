@@ -3,6 +3,6 @@
     <item
         android:width="108dp"
         android:height="108dp"
-        android:drawable="@drawable/rubychess_logo"
+        android:drawable="@drawable/chess_blossom_logo"
         android:gravity="center" />
 </layer-list>
