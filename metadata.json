@@ -1,0 +1,6 @@
+{
+  "name": "Rubychess",
+  "description": "Stockfish chess analysis overlay with Material Design 3 customizable color themes, arm64-v8a & armeabi-v7a support, automatic 8x8 board detection, OCR move tracking, autoplay accessibility service, custom NNUE upload, and game replay history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
