@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import java.io.DataInputStream
 import java.io.File
@@ -112,9 +113,11 @@ class OverlayAnalyzer(
 
     fun runLoop(bitmapProvider: () -> Bitmap?) {
         val startEngineIdx = OverlayService.engine
+        callbacks.say("Memuat ${ChessUtils.ENGINE_NAMES[startEngineIdx]}…")
         engine.start(startEngineIdx, base)
         OverlayService.nnueChanged = false
         callbacks.updateBubbleDot()
+        callbacks.say("Menunggu papan")
 
         val hist = mutableListOf<String>()
         val old = sp.getString("hist", "") ?: ""
@@ -172,14 +175,18 @@ class OverlayAnalyzer(
                 (force || ((!synced || (lostAt > 0 && nowMs - lostAt > 4000)) && nowMs - scanned > 3000))
             ) {
                 val (bx, by, bs) = callbacks.getBoardBounds()
-                val px = IntArray(sw * sh)
-                bm.getPixels(px, 0, sw, 0, 0, min(sw, bm.width), min(sh, bm.height))
-                var f = if (bx >= 0 && by >= 0 && bx + bs <= sw && by + bs <= sh &&
-                    BoardDetector.edges(px, sw, bx, by, bs / 8) >= 190
+                val w = min(sw, bm.width)
+                val h = min(sh, bm.height)
+                if (w < 64 || h < 64) continue
+                val px = IntArray(w * h)
+                bm.getPixels(px, 0, w, 0, 0, w, h)
+                val q = bs / 8
+                var f = if (bx >= 0 && by >= 0 && q >= 8 && bx + q * 8 <= w && by + q * 8 <= h &&
+                    BoardDetector.edges(px, w, bx, by, q) >= 190
                 ) {
                     intArrayOf(bx, by, bs)
                 } else {
-                    BoardDetector.find(px, sw, sh)
+                    BoardDetector.find(px, w, h)
                 }
                 scanned = nowMs
                 if (f != null && locked && !force) {
@@ -494,7 +501,9 @@ class OverlayAnalyzer(
                     val res = engine.think(base, histStr, ChessUtils.SPEED_TIME_MS[md])
                     cache[key] = res.moves
                     pctCache[key] = res.percents
-                } catch (_: IOException) {
+                } catch (e: IOException) {
+                    Log.e("Rubychess", "Engine think failed", e)
+                    callbacks.say("Restart engine: ${(e.message ?: "error").take(24)}")
                     engine.start(OverlayService.engine, base)
                 }
                 continue

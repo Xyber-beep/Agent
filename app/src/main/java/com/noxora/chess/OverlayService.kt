@@ -24,12 +24,14 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.nio.ByteBuffer
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -74,6 +76,10 @@ class OverlayService : Service() {
     private var statusText = "Menunggu papan"
     private var menuOpen = false
     private var latestBitmap: Bitmap? = null
+    private val captureBitmaps = arrayOfNulls<Bitmap>(2)
+    private var captureIdx = 0
+    private var captureBuf: ByteBuffer? = null
+    private var captureRow: ByteArray? = null
 
     private lateinit var wm: WindowManager
     private var mp: MediaProjection? = null
@@ -210,36 +216,126 @@ class OverlayService : Service() {
         buildViews()
 
         Thread {
+            var failCount = 0
             while (analyzer.running) {
                 try {
                     analyzer.runLoop {
+                        failCount = 0
                         if (themeChanged) {
                             themeChanged = false
                             ui.post { applyThemeToOverlay() }
                         }
                         val img = ir?.acquireLatestImage()
                         if (img != null) {
-                            val p = img.planes[0]
-                            val bmp = Bitmap.createBitmap(
-                                p.rowStride / p.pixelStride,
-                                img.height,
-                                Bitmap.Config.ARGB_8888
-                            )
-                            bmp.copyPixelsFromBuffer(p.buffer)
-                            latestBitmap = bmp
-                            img.close()
+                            try {
+                                copyFrame(img)?.let { latestBitmap = it }
+                            } finally {
+                                img.close()
+                            }
                         }
                         latestBitmap
                     }
-                } catch (_: Throwable) {
+                } catch (t: Throwable) {
                     if (!analyzer.running) break
-                    say("Memulihkan engine…")
-                    try { Thread.sleep(900) } catch (_: InterruptedException) { break }
+                    failCount++
+                    Log.e("Rubychess", "Overlay loop error (#$failCount)", t)
+                    val detail = (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName).take(38)
+                    say(if (failCount <= 2) "Memulihkan: $detail" else "Gagal: $detail")
+                    val waitMs = min(4000L, 1000L + failCount * 500L)
+                    try { Thread.sleep(waitMs) } catch (_: InterruptedException) { break }
                 }
             }
         }.start()
 
         return START_NOT_STICKY
+    }
+
+    private fun copyFrame(img: android.media.Image): Bitmap? {
+        val plane = img.planes.firstOrNull() ?: return null
+        val src = plane.buffer ?: return null
+        val w = img.width
+        val h = img.height
+        if (w <= 0 || h <= 0) return null
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+
+        val slot = captureIdx
+        captureIdx = slot xor 1
+        var bmp = captureBitmaps[slot]
+        if (bmp == null || bmp.isRecycled || bmp.width != w || bmp.height != h) {
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            captureBitmaps[slot] = bmp
+        }
+
+        src.rewind()
+        val rowBytes = w * 4
+        val totalBytes = rowBytes * h
+
+        if (pixelStride == 4 && rowStride == rowBytes && src.remaining() >= totalBytes) {
+            bmp.copyPixelsFromBuffer(src)
+            return bmp
+        }
+
+        var dst = captureBuf
+        if (dst == null || dst.capacity() < totalBytes) {
+            dst = ByteBuffer.allocateDirect(totalBytes)
+            captureBuf = dst
+        }
+        dst.clear()
+
+        if (pixelStride == 4) {
+            var row = captureRow
+            if (row == null || row.size < rowBytes) {
+                row = ByteArray(rowBytes)
+                captureRow = row
+            }
+            val srcLimit = src.limit()
+            for (y in 0 until h) {
+                val offset = y * rowStride
+                val toRead = if (offset < srcLimit) min(rowBytes, srcLimit - offset) else 0
+                if (toRead > 0) {
+                    src.position(offset)
+                    src.get(row, 0, toRead)
+                }
+                if (toRead < rowBytes) {
+                    java.util.Arrays.fill(row, toRead, rowBytes, 0.toByte())
+                }
+                dst.put(row, 0, rowBytes)
+            }
+            dst.flip()
+            bmp.copyPixelsFromBuffer(dst)
+            return bmp
+        }
+
+        // Generic non-4-byte pixel stride fallback
+        var row = captureRow
+        if (row == null || row.size < rowStride) {
+            row = ByteArray(max(rowStride, rowBytes))
+            captureRow = row
+        }
+        val srcLimit = src.limit()
+        for (y in 0 until h) {
+            val offset = y * rowStride
+            val avail = if (offset < srcLimit) min(rowStride, srcLimit - offset) else 0
+            if (avail > 0) {
+                src.position(offset)
+                src.get(row, 0, avail)
+            }
+            for (x in 0 until w) {
+                val pxOff = x * pixelStride
+                if (pxOff + 3 < avail) {
+                    dst.put(row[pxOff])
+                    dst.put(row[pxOff + 1])
+                    dst.put(row[pxOff + 2])
+                    dst.put(row[pxOff + 3])
+                } else {
+                    dst.putInt(0)
+                }
+            }
+        }
+        dst.flip()
+        bmp.copyPixelsFromBuffer(dst)
+        return bmp
     }
 
     private fun overlayParams(w: Int, h: Int, extraFlags: Int): WindowManager.LayoutParams =

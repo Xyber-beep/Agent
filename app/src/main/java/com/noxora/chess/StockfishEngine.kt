@@ -2,12 +2,14 @@ package com.noxora.chess
 
 import android.app.ActivityManager
 import android.content.Context
+import android.util.Log
 import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.io.Writer
+import java.util.ArrayDeque
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -24,19 +26,49 @@ class StockfishEngine(private val context: Context) {
     private var process: Process? = null
     private var reader: BufferedReader? = null
     private var writer: Writer? = null
+    private val lastLines = ArrayDeque<String>(8)
 
     var runningEngine: Int = -1
         private set
 
+    private fun recordLine(line: String) {
+        if (lastLines.size >= 8) lastLines.removeFirst()
+        lastLines.addLast(line)
+    }
+
+    private fun lastDiagnostic(): String {
+        val err = lastLines.lastOrNull { it.contains("ERROR", ignoreCase = true) || it.contains("fail", ignoreCase = true) }
+        val msg = err ?: lastLines.lastOrNull() ?: "engine berhenti"
+        return msg.removePrefix("info string ").trim().take(80)
+    }
+
     fun start(engineIdx: Int, base: String) {
         stop()
         runningEngine = engineIdx
+        lastLines.clear()
         if (engineIdx == 2 && !hasNnue(context)) {
             throw IOException("NNUE belum diunggah")
         }
         val libDir = context.applicationInfo.nativeLibraryDir
         val bin = File(libDir, ChessUtils.ENGINE_BINS[engineIdx])
-        val p = ProcessBuilder(bin.absolutePath).redirectErrorStream(true).start()
+        if (!bin.exists()) {
+            throw IOException("Binary ${bin.name} tidak ada")
+        }
+        val net = ChessUtils.ENGINE_NETS[engineIdx]
+        val netPath = if (net != null) {
+            val nf = File(libDir, net)
+            if (!nf.exists()) {
+                throw IOException("NNUE ${nf.name} tidak ada")
+            }
+            nf.absolutePath
+        } else {
+            nnueFile(context).absolutePath
+        }
+
+        val p = ProcessBuilder(bin.absolutePath)
+            .directory(context.filesDir)
+            .redirectErrorStream(true)
+            .start()
         process = p
         val r = BufferedReader(InputStreamReader(p.inputStream))
         val w = OutputStreamWriter(p.outputStream)
@@ -47,26 +79,38 @@ class StockfishEngine(private val context: Context) {
         var line: String?
         while (true) {
             line = r.readLine()
-            if (line == null || line == "uciok") break
+            if (line == null) break
+            recordLine(line)
+            if (line == "uciok") break
         }
-        if (line == null) throw IOException("engine berhenti")
+        if (line == null) {
+            val diag = lastDiagnostic()
+            Log.e(TAG, "UCI init failed for ${bin.name}: $diag")
+            throw IOException(diag)
+        }
 
         send("setoption name Threads value ${autoThreads()}")
         send("setoption name Hash value ${autoHashMb(context)}")
-        val net = ChessUtils.ENGINE_NETS[engineIdx]
         if (net != null) {
-            send("setoption name EvalFileSmall value $libDir/$net")
+            send("setoption name EvalFileSmall value $netPath")
         } else {
-            send("setoption name EvalFile value ${nnueFile(context).absolutePath}")
+            send("setoption name EvalFile value $netPath")
         }
         send("setoption name UCI_ShowWDL value true")
         send("setoption name MultiPV value 12")
         send("isready")
         while (true) {
             line = r.readLine()
-            if (line == null || line == "readyok") break
+            if (line == null) break
+            recordLine(line)
+            if (line == "readyok") break
         }
-        if (line == null) throw IOException("engine berhenti")
+        if (line == null) {
+            val diag = lastDiagnostic()
+            Log.e(TAG, "Engine not ready for ${bin.name}: $diag")
+            throw IOException(diag)
+        }
+        Log.i(TAG, "Started ${ChessUtils.ENGINE_NAMES[engineIdx]} (${bin.name}) with net=$netPath")
     }
 
     @Throws(IOException::class)
@@ -84,22 +128,31 @@ class StockfishEngine(private val context: Context) {
         }
     }
 
+    private fun positionCmd(base: String, historyMoves: String): String =
+        if (historyMoves.isBlank()) "position $base" else "position $base moves $historyMoves"
+
     @Throws(IOException::class)
     fun legalMoves(base: String, history: List<String>): List<String> {
         val r = reader ?: throw IOException("engine tidak aktif")
-        send("position $base moves ${history.joinToString(" ")}")
+        send(positionCmd(base, history.joinToString(" ")))
         send("go perft 1")
         val moves = mutableListOf<String>()
-        val moveRegex = Regex("^[a-h][1-8][a-h][1-8]q?: \\d+$")
+        val moveRegex = Regex("^[a-h][1-8][a-h][1-8][qrbn]?: \\d+$")
         var line: String?
         while (true) {
             line = r.readLine()
-            if (line == null || line.startsWith("Nodes")) break
+            if (line == null) break
+            recordLine(line)
+            if (line.startsWith("Nodes")) break
             if (moveRegex.matches(line)) {
                 moves.add(line.substringBefore(':'))
             }
         }
-        if (line == null) throw IOException("engine berhenti")
+        if (line == null) {
+            val diag = lastDiagnostic()
+            Log.e(TAG, "legalMoves EOF: $diag")
+            throw IOException(diag)
+        }
         return moves
     }
 
@@ -111,15 +164,17 @@ class StockfishEngine(private val context: Context) {
         val pvs = arrayOfNulls<String>(n)
 
         send("setoption name MultiPV value $n")
-        send("position $base moves $historyMoves")
+        send(positionCmd(base, historyMoves))
         send("go movetime $ms")
 
         var line: String?
         var cur = 0f
         while (true) {
             line = r.readLine()
-            if (line == null || line.startsWith("bestmove")) break
-            val t = line.split(" ")
+            if (line == null) break
+            recordLine(line)
+            if (line.startsWith("bestmove")) break
+            val t = line.trim().split(Regex("\\s+"))
             var at = 1
             var curW = -1
             var i = 0
@@ -153,10 +208,14 @@ class StockfishEngine(private val context: Context) {
                 i++
             }
         }
-        if (line == null) throw IOException("engine berhenti")
+        if (line == null) {
+            val diag = lastDiagnostic()
+            Log.e(TAG, "think EOF: $diag")
+            throw IOException(diag)
+        }
         if (line.contains("(none)")) return ThinkResult(emptyArray(), IntArray(0))
         if (pvs[0] == null) {
-            val sp = line.split(" ")
+            val sp = line.trim().split(Regex("\\s+"))
             if (sp.size > 1) {
                 pvs[0] = sp[1]
                 winPcts[0] = 50
@@ -189,7 +248,14 @@ class StockfishEngine(private val context: Context) {
 
     fun stop() {
         try {
-            process?.destroy()
+            writer?.write("quit\n")
+            writer?.flush()
+        } catch (_: Exception) {
+        }
+        try { writer?.close() } catch (_: Exception) {}
+        try { reader?.close() } catch (_: Exception) {}
+        try {
+            process?.destroyForcibly()
         } catch (_: Exception) {
         }
         process = null
@@ -198,6 +264,8 @@ class StockfishEngine(private val context: Context) {
     }
 
     companion object {
+        private const val TAG = "Rubychess"
+
         fun nnueFile(c: Context): File = File(c.filesDir, "stockfish.nnue")
 
         fun hasNnue(c: Context): Boolean {
