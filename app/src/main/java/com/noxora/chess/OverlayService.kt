@@ -92,6 +92,12 @@ class OverlayService : Service() {
 
     private var arrowView: OverlayArrowView? = null
     private var arrowLp: WindowManager.LayoutParams? = null
+    private var winOffX = 0
+    private var winOffY = 0
+    private var lastTargetX = Int.MIN_VALUE
+    private var lastTargetY = Int.MIN_VALUE
+    private var lastTargetS = -1
+    private var originFixTries = 0
     private var frameView: View? = null
     private var bubble: FrameLayout? = null
     private var bubbleRing: View? = null
@@ -100,6 +106,9 @@ class OverlayService : Service() {
     private var menu: LinearLayout? = null
     private var statusTv: TextView? = null
     private var speedLabelTv: TextView? = null
+    private var ctrlLabelTv: TextView? = null
+    private var dividerTop: View? = null
+    private var dividerMid: View? = null
     private var engSwitchBtn: TextView? = null
     private var autoBtn: TextView? = null
     private var sideBtn: TextView? = null
@@ -369,16 +378,56 @@ class OverlayService : Service() {
             if (av.visibility != View.GONE) av.visibility = View.GONE
             return
         }
-        val changed = lp.x != bx || lp.y != by || lp.width != bs || lp.height != bs
+        if (lastTargetX != bx || lastTargetY != by || lastTargetS != bs) {
+            lastTargetX = bx
+            lastTargetY = by
+            lastTargetS = bs
+            originFixTries = 0
+        }
+        val wantX = bx - winOffX
+        val wantY = by - winOffY
+        val changed = lp.x != wantX || lp.y != wantY || lp.width != bs || lp.height != bs
         if (changed) {
-            lp.x = bx
-            lp.y = by
+            lp.x = wantX
+            lp.y = wantY
             lp.width = bs
             lp.height = bs
             lp.alpha = ARROW_TOUCH_SAFE_ALPHA
             if (av.isAttachedToWindow) wm.updateViewLayout(av, lp)
         }
         if (av.visibility != View.VISIBLE) av.visibility = View.VISIBLE
+        av.invalidate()
+        av.post { verifyArrowOrigin() }
+    }
+
+    private fun verifyArrowOrigin(reportedX: Int? = null, reportedY: Int? = null) {
+        val av = arrowView ?: return
+        val lp = arrowLp ?: return
+        if (!av.isAttachedToWindow || av.visibility != View.VISIBLE || bs <= 0) return
+        if (originFixTries >= 3) return
+        val loc = IntArray(2)
+        if (reportedX != null && reportedY != null) {
+            loc[0] = reportedX
+            loc[1] = reportedY
+        } else {
+            av.getLocationOnScreen(loc)
+        }
+        val dx = loc[0] - bx
+        val dy = loc[1] - by
+        if (dx == 0 && dy == 0) return
+        if (kotlin.math.abs(dx) > 260 || kotlin.math.abs(dy) > 260) return
+        originFixTries++
+        winOffX = (winOffX + dx).coerceIn(-260, 260)
+        winOffY = (winOffY + dy).coerceIn(-260, 260)
+        lp.x = bx - winOffX
+        lp.y = by - winOffY
+        lp.width = bs
+        lp.height = bs
+        lp.alpha = ARROW_TOUCH_SAFE_ALPHA
+        try {
+            wm.updateViewLayout(av, lp)
+        } catch (_: Exception) {
+        }
         av.invalidate()
     }
 
@@ -396,9 +445,12 @@ class OverlayService : Service() {
 
     private fun applyThemeToOverlay() {
         OverlayUiKit.init(this)
-        menu?.background = OverlayUiKit.m3Panel(this, 24)
+        menu?.background = OverlayUiKit.m3Panel(this, 22)
         statusTv?.setTextColor(OverlayUiKit.textColor())
         speedLabelTv?.setTextColor(OverlayUiKit.mutedColor())
+        ctrlLabelTv?.setTextColor(OverlayUiKit.mutedColor())
+        dividerTop?.setBackgroundColor(OverlayUiKit.m3DividerColor())
+        dividerMid?.setBackgroundColor(OverlayUiKit.m3DividerColor())
         engSwitchBtn?.background = OverlayUiKit.m3Chip(this, 12)
         engSwitchBtn?.setTextColor(OverlayUiKit.textColor())
         sideBtn?.background = OverlayUiKit.m3Chip(this, 12)
@@ -415,17 +467,19 @@ class OverlayService : Service() {
     @SuppressLint("ClickableViewAccessibility")
     private fun buildViews() {
         // 1. Touch-passthrough Arrow Canvas Overlay (bounds match board + alpha 0.78f < 0.8f Android limit!)
-        arrowView = OverlayArrowView(this) {
-            OverlayArrowView.State(calib, best, shown, bx, by, bs, flip)
-        }.apply {
+        arrowView = OverlayArrowView(
+            this,
+            stateProvider = { OverlayArrowView.State(calib, best, shown, bx, by, bs, flip) },
+            onOriginCheck = { lx, ly -> ui.post { verifyArrowOrigin(lx, ly) } }
+        ).apply {
             visibility = View.GONE
         }
         arrowLp = overlayParams(
             bs, bs,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         ).apply {
-            x = bx
-            y = by
+            x = bx - winOffX
+            y = by - winOffY
             alpha = ARROW_TOUCH_SAFE_ALPHA
         }
         wm.addView(arrowView, arrowLp)
@@ -519,17 +573,27 @@ class OverlayService : Service() {
         })
         wm.addView(bubble, bubblePos)
 
-        // 4. Compact Material Design 3 Menu
+        // 4. Compact Material Design 3 Pro HUD Menu
         val m = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = OverlayUiKit.m3Panel(this@OverlayService, 24)
-            elevation = OverlayUiKit.dpf(this@OverlayService, 8f)
+            background = OverlayUiKit.m3Panel(this@OverlayService, 22)
+            elevation = OverlayUiKit.dpf(this@OverlayService, 10f)
             val pad = OverlayUiKit.dp(this@OverlayService, 14)
             setPadding(pad, pad, pad, pad)
         }
         menu = m
 
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val miniLogoSize = OverlayUiKit.dp(this, 24)
+        val miniLogo = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = getString(R.string.app_name)
+            bubbleLogoBmp?.let { setImageBitmap(it) } ?: setImageResource(R.drawable.chess_blossom_logo)
+        }
+        head.addView(miniLogo, LinearLayout.LayoutParams(miniLogoSize, miniLogoSize).apply {
+            rightMargin = OverlayUiKit.dp(this@OverlayService, 8)
+        })
+
         statusTv = OverlayUiKit.text(this, statusText, 12f, OverlayUiKit.textColor()).apply {
             typeface = OverlayUiKit.f2
             maxLines = 1
@@ -568,11 +632,16 @@ class OverlayService : Service() {
         head.addView(closeBtn)
         m.addView(head)
 
+        dividerTop = View(this).apply {
+            setBackgroundColor(OverlayUiKit.m3DividerColor())
+        }
+        m.addView(dividerTop, LinearLayout.LayoutParams(-1, max(1, OverlayUiKit.dp(this, 1))).apply {
+            topMargin = OverlayUiKit.dp(this@OverlayService, 10)
+            bottomMargin = OverlayUiKit.dp(this@OverlayService, 10)
+        })
+
         speedLabelTv = OverlayUiKit.label(this, getString(R.string.section_speed))
-        m.addView(
-            speedLabelTv,
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = OverlayUiKit.dp(this@OverlayService, 10) }
-        )
+        m.addView(speedLabelTv, LinearLayout.LayoutParams(-2, -2))
 
         val spRow1 = LinearLayout(this)
         val spRow2 = LinearLayout(this)
@@ -600,6 +669,17 @@ class OverlayService : Service() {
         m.addView(spRow1, LinearLayout.LayoutParams(-1, -2).apply { topMargin = OverlayUiKit.dp(this@OverlayService, 6) })
         m.addView(spRow2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = OverlayUiKit.dp(this@OverlayService, 6) })
         paintSpeeds()
+
+        dividerMid = View(this).apply {
+            setBackgroundColor(OverlayUiKit.m3DividerColor())
+        }
+        m.addView(dividerMid, LinearLayout.LayoutParams(-1, max(1, OverlayUiKit.dp(this, 1))).apply {
+            topMargin = OverlayUiKit.dp(this@OverlayService, 10)
+            bottomMargin = OverlayUiKit.dp(this@OverlayService, 10)
+        })
+
+        ctrlLabelTv = OverlayUiKit.label(this, "KONTROL")
+        m.addView(ctrlLabelTv, LinearLayout.LayoutParams(-2, -2))
 
         val row1 = LinearLayout(this)
         val scanBtn = chip("Scan") {
@@ -682,7 +762,7 @@ class OverlayService : Service() {
         addEqual(calibRow!!, minus, plus, done)
         m.addView(calibRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = OverlayUiKit.dp(this@OverlayService, 6) })
 
-        menuPos = overlayParams(OverlayUiKit.dp(this, 276), -2, 0)
+        menuPos = overlayParams(OverlayUiKit.dp(this, 286), -2, 0)
         m.visibility = View.GONE
         wm.addView(m, menuPos)
     }
@@ -734,8 +814,8 @@ class OverlayService : Service() {
     private fun positionMenu() {
         val bp = bubblePos ?: return
         val mp = menuPos ?: return
-        val mw = OverlayUiKit.dp(this, 276)
-        val mh = OverlayUiKit.dp(this, if (calib) 245 else 205)
+        val mw = OverlayUiKit.dp(this, 286)
+        val mh = OverlayUiKit.dp(this, if (calib) 280 else 242)
         val margin = OverlayUiKit.dp(this, 10)
         mp.x = bp.x.coerceIn(margin, max(margin, sw - mw - margin))
         var y = bp.y + OverlayUiKit.dp(this, 62)
@@ -868,6 +948,30 @@ class OverlayService : Service() {
         val c = if (flip) 7 - f else f
         val y = if (flip) r else 7 - r
         return floatArrayOf(bx + (c + 0.5f) * sq, by + (y + 0.5f) * sq)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::wm.isInitialized) return
+        if (Build.VERSION.SDK_INT >= 30) {
+            val bounds = wm.currentWindowMetrics.bounds
+            sw = bounds.width()
+            sh = bounds.height()
+        } else {
+            val d = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealMetrics(d)
+            sw = d.widthPixels
+            sh = d.heightPixels
+        }
+        winOffX = 0
+        winOffY = 0
+        originFixTries = 0
+        if (::analyzer.isInitialized) {
+            analyzer.force = true
+            analyzer.locked = false
+        }
+        ui.post { syncArrowWindow() }
     }
 
     override fun onDestroy() {

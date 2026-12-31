@@ -1,6 +1,10 @@
 package com.noxora.chess.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
@@ -42,14 +48,11 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -60,6 +63,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -74,7 +78,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -82,11 +85,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.noxora.chess.ChessUtils
 import com.noxora.chess.OverlayUiKit
 import com.noxora.chess.R
 import com.noxora.chess.ui.theme.AppThemeId
 import com.noxora.chess.ui.theme.ChessStatusColors
+
+private val SPEED_SHORT_TIME = arrayOf("30 ms", "100 ms", "500 ms", "1.5 s", "3.0 s", "6.0 s")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,55 +110,66 @@ fun MainScreen(
     onOpenLearn: () -> Unit,
     onToggleOverlay: () -> Unit
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var showThemeSheet by remember { mutableStateOf(false) }
+    val bgColor = MaterialTheme.colorScheme.background
+    val engineName = ChessUtils.ENGINE_NAMES[state.engineIndex.coerceIn(0, ChessUtils.ENGINE_NAMES.lastIndex)]
+    val speedLabel = ChessUtils.SPEED_MODES[state.speedMode.coerceIn(0, ChessUtils.SPEED_MODES.lastIndex)]
+    val speedShort = SPEED_SHORT_TIME[state.speedMode.coerceIn(0, SPEED_SHORT_TIME.lastIndex)]
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = bgColor,
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Column {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TopAppBar(
+                    title = {
                         Text(
                             text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineLarge,
+                            style = MaterialTheme.typography.headlineMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            OverlayUiKit.sound()
-                            onToggleDarkMode(!state.darkMode)
-                        },
-                        modifier = Modifier.testTag("toggle_dark_mode_icon")
-                    ) {
-                        Icon(
-                            imageVector = if (state.darkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = stringResource(R.string.theme_dark_mode)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            OverlayUiKit.sound()
-                            showThemeSheet = true
-                        },
-                        modifier = Modifier.testTag("open_theme_sheet_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = stringResource(R.string.theme_title)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                ),
-                scrollBehavior = scrollBehavior
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                OverlayUiKit.sound()
+                                onToggleDarkMode(!state.darkMode)
+                            },
+                            modifier = Modifier.testTag("toggle_dark_mode_icon")
+                        ) {
+                            Icon(
+                                imageVector = if (state.darkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = stringResource(R.string.theme_dark_mode)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                OverlayUiKit.sound()
+                                showThemeSheet = true
+                            },
+                            modifier = Modifier.testTag("open_theme_sheet_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = stringResource(R.string.theme_title)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = bgColor,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    )
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            }
+        },
+        bottomBar = {
+            BottomOverlayDock(
+                overlayRunning = state.overlayRunning,
+                engineName = engineName,
+                speedShort = speedShort,
+                darkMode = state.darkMode,
+                onToggleOverlay = onToggleOverlay
             )
         }
     ) { innerPadding ->
@@ -167,112 +184,73 @@ fun MainScreen(
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Status + Touch Passthrough & ABI chips
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.chess_blossom_logo),
-                            contentDescription = stringResource(R.string.app_name),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.hero_subtitle),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = stringResource(R.string.touch_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surface
-                        ) {
-                            Text(
-                                text = state.deviceAbi,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
+                // HERO SHOWCASE BANNER
+                HeroShowcaseCard(
+                    state = state,
+                    engineName = engineName,
+                    speedLabel = speedLabel,
+                    speedShort = speedShort
+                )
 
-                // IZIN
+                // PERMISSIONS 3-COLUMN BENTO GRID
                 SectionHeader(title = stringResource(R.string.section_permissions))
-                ElevatedCard(
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        PermissionItem(
-                            icon = Icons.Rounded.Layers,
-                            label = stringResource(R.string.perm_overlay),
-                            active = state.overlayGranted,
-                            activeText = stringResource(R.string.status_active),
-                            inactiveText = stringResource(R.string.status_allow),
-                            darkMode = state.darkMode,
-                            onClick = onAskOverlay,
-                            modifier = Modifier.testTag("perm_overlay_row")
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                        )
-                        PermissionItem(
-                            icon = Icons.Rounded.Cast,
-                            label = stringResource(R.string.perm_capture),
-                            active = state.screenActive,
-                            activeText = stringResource(R.string.status_active),
-                            inactiveText = stringResource(R.string.status_off),
-                            darkMode = state.darkMode,
-                            onClick = null,
-                            modifier = Modifier.testTag("perm_capture_row")
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                        )
-                        PermissionItem(
-                            icon = Icons.Rounded.AccessibilityNew,
-                            label = stringResource(R.string.perm_accessibility),
-                            active = state.accessibilityActive,
-                            activeText = stringResource(R.string.status_active),
-                            inactiveText = stringResource(R.string.status_allow),
-                            darkMode = state.darkMode,
-                            onClick = onOpenAccessibility,
-                            modifier = Modifier.testTag("perm_accessibility_row")
-                        )
-                    }
+                    PermissionTile(
+                        icon = Icons.Rounded.Layers,
+                        title = stringResource(R.string.perm_overlay_short),
+                        active = state.overlayGranted,
+                        activeText = stringResource(R.string.status_active),
+                        inactiveText = stringResource(R.string.status_allow),
+                        darkMode = state.darkMode,
+                        onClick = onAskOverlay,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("perm_overlay_row")
+                    )
+                    PermissionTile(
+                        icon = Icons.Rounded.Cast,
+                        title = stringResource(R.string.perm_capture_short),
+                        active = state.screenActive,
+                        activeText = stringResource(R.string.status_active),
+                        inactiveText = stringResource(R.string.status_off),
+                        darkMode = state.darkMode,
+                        onClick = null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("perm_capture_row")
+                    )
+                    PermissionTile(
+                        icon = Icons.Rounded.AccessibilityNew,
+                        title = stringResource(R.string.perm_accessibility_short),
+                        active = state.accessibilityActive,
+                        activeText = stringResource(R.string.status_active),
+                        inactiveText = stringResource(R.string.status_allow),
+                        darkMode = state.darkMode,
+                        onClick = onOpenAccessibility,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("perm_accessibility_row")
+                    )
                 }
 
-                // ENGINE STOCKFISH
+                // ENGINE STOCKFISH COMMAND CARD
                 SectionHeader(title = stringResource(R.string.section_engine))
-                ElevatedCard(
-                    shape = RoundedCornerShape(20.dp),
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    tonalElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -280,15 +258,16 @@ fun MainScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier.size(40.dp)
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                                modifier = Modifier.size(42.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.Memory,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -331,19 +310,46 @@ fun MainScreen(
                             }
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
                         val isLite = state.engineIndex < 2
+                        val netBadge = when {
+                            state.copyingNnue -> "…"
+                            isLite -> stringResource(R.string.stat_builtin)
+                            state.nnueExists -> OverlayUiKit.formatBytes(state.nnueBytes)
+                            else -> stringResource(R.string.status_missing)
+                        }
+
+                        // Compact 3-metric telemetry strip
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StatChip(
+                                label = stringResource(R.string.stat_hash),
+                                value = "${state.autoHashMb} MB",
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatChip(
+                                label = stringResource(R.string.stat_threads),
+                                value = "${state.autoThreads} Core",
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatChip(
+                                label = stringResource(R.string.stat_network),
+                                value = netBadge,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
                         val nnueTitle = when {
                             state.copyingNnue -> stringResource(R.string.nnue_copying_title)
-                            isLite -> "${ChessUtils.ENGINE_NAMES[state.engineIndex]} • Bawaan (Offline)"
+                            isLite -> "${ChessUtils.ENGINE_NAMES[state.engineIndex]} • Jaringan 3,4 MB (Offline)"
                             state.nnueExists -> state.nnueName
                             else -> stringResource(R.string.nnue_missing_title)
                         }
                         val nnueSub = when {
                             state.copyingNnue -> stringResource(R.string.nnue_copying_sub)
-                            isLite -> "Jaringan ringan 3,4 MB tertanam • Hash ${state.autoHashMb} MB, ${state.autoThreads} thread"
-                            state.nnueExists -> "${OverlayUiKit.formatBytes(state.nnueBytes)} • Hash ${state.autoHashMb} MB, ${state.autoThreads} thread"
+                            isLite -> "Siap langsung dipakai tanpa unduh tambahan."
+                            state.nnueExists -> "NNUE kustom aktif untuk SF 19."
                             else -> stringResource(R.string.nnue_missing_sub)
                         }
                         val uploadLabel = when {
@@ -356,7 +362,9 @@ fun MainScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = nnueTitle,
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = nnueSub,
@@ -375,6 +383,7 @@ fun MainScreen(
                                     onUploadNnue()
                                 },
                                 enabled = !state.copyingNnue,
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -394,6 +403,7 @@ fun MainScreen(
                                         OverlayUiKit.sound()
                                         onDeleteNnue()
                                     },
+                                    shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         contentColor = MaterialTheme.colorScheme.error
                                     ),
@@ -414,15 +424,18 @@ fun MainScreen(
                     }
                 }
 
-                // KECEPATAN
+                // SPEED PROFILE 3x2 GRID
                 SectionHeader(title = stringResource(R.string.section_speed))
-                ElevatedCard(
-                    shape = RoundedCornerShape(20.dp),
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    tonalElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -447,23 +460,16 @@ fun MainScreen(
                             ) {
                                 for (colIdx in 0..2) {
                                     val idx = rowIdx * 3 + colIdx
-                                    val selected = idx == state.speedMode
-                                    FilterChip(
-                                        selected = selected,
+                                    SpeedTile(
+                                        title = ChessUtils.SPEED_MODES[idx],
+                                        subtitle = SPEED_SHORT_TIME[idx],
+                                        selected = idx == state.speedMode,
                                         onClick = {
                                             OverlayUiKit.sound()
                                             onSelectSpeed(idx)
                                         },
-                                        label = {
-                                            Text(
-                                                text = ChessUtils.SPEED_MODES[idx],
-                                                maxLines = 1,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        },
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(48.dp)
                                             .testTag("speed_btn_$idx")
                                     )
                                 }
@@ -472,10 +478,13 @@ fun MainScreen(
                     }
                 }
 
-                // TEMA WARNA (Quick Swatches)
+                // THEME & CUSTOM COLOR CARD
                 SectionHeader(title = stringResource(R.string.section_theme))
-                ElevatedCard(
-                    shape = RoundedCornerShape(20.dp),
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    tonalElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -489,14 +498,14 @@ fun MainScreen(
                         )
                         AnimatedVisibility(visible = state.themeId == AppThemeId.CUSTOM) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                 CustomColorPicker(
                                     initialColorArgb = state.customColorArgb,
                                     onColorChanged = onSetCustomColor
                                 )
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -525,74 +534,63 @@ fun MainScreen(
                     }
                 }
 
-                // BELAJAR
-                FilledTonalButton(
+                // LEARN & REPLAY BENTO CARD
+                Surface(
                     onClick = {
                         OverlayUiKit.sound()
                         onOpenLearn()
                     },
-                    shape = RoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    tonalElevation = 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
                         .testTag("learn_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.History,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = if (state.savedGameCount > 0) {
-                            stringResource(R.string.btn_learn_count, state.savedGameCount)
-                        } else {
-                            stringResource(R.string.btn_learn_empty)
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // MULAI / MATIKAN OVERLAY
-                Button(
-                    onClick = {
-                        OverlayUiKit.sound()
-                        onToggleOverlay()
-                    },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = if (state.overlayRunning) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.History,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.learn_card_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = if (state.savedGameCount > 0) {
+                                    stringResource(R.string.learn_card_count, state.savedGameCount)
+                                } else {
+                                    stringResource(R.string.learn_card_empty)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
                         )
-                    } else {
-                        ButtonDefaults.buttonColors()
-                    },
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp)
-                        .testTag("toggle_overlay_button")
-                ) {
-                    Icon(
-                        imageVector = if (state.overlayRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(
-                            if (state.overlayRunning) R.string.btn_stop_overlay else R.string.btn_start_overlay
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
     }
@@ -600,7 +598,8 @@ fun MainScreen(
     if (showThemeSheet) {
         ModalBottomSheet(
             onDismissRequest = { showThemeSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(
                 modifier = Modifier
@@ -633,7 +632,7 @@ fun MainScreen(
                         onDone = { showThemeSheet = false }
                     )
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
@@ -657,6 +656,360 @@ fun MainScreen(
 }
 
 @Composable
+private fun HeroShowcaseCard(
+    state: MainUiState,
+    engineName: String,
+    speedLabel: String,
+    speedShort: String
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val statusDotColor = when {
+        state.overlayRunning -> if (state.darkMode) ChessStatusColors.OkDark else ChessStatusColors.OkLight
+        state.engineStatus == EngineStatus.Ready -> primary
+        else -> if (state.darkMode) ChessStatusColors.WarnDark else ChessStatusColors.WarnLight
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Box(modifier = Modifier.size(52.dp)) {
+                Image(
+                    painter = painterResource(id = R.drawable.chess_blossom_logo),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .border(1.5.dp, primary.copy(alpha = 0.85f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .align(Alignment.BottomEnd)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                        .background(statusDotColor)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = if (state.overlayRunning) "Overlay aktif" else stringResource(R.string.hero_subtitle),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$engineName • $speedLabel ($speedShort)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            ) {
+                Text(
+                    text = state.deviceAbi,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 0.2.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionTile(
+    icon: ImageVector,
+    title: String,
+    active: Boolean,
+    activeText: String,
+    inactiveText: String,
+    darkMode: Boolean,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val okBg = if (darkMode) ChessStatusColors.OkContainerDark else ChessStatusColors.OkContainerLight
+    val okFg = if (darkMode) ChessStatusColors.OkDark else ChessStatusColors.OkLight
+    val errBg = MaterialTheme.colorScheme.errorContainer
+    val errFg = MaterialTheme.colorScheme.onErrorContainer
+
+    val borderCol = if (active) okFg.copy(alpha = 0.38f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val clickMod = if (onClick != null) {
+        Modifier.clickable {
+            OverlayUiKit.sound()
+            onClick()
+        }
+    } else Modifier
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, borderCol),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(18.dp))
+            .then(clickMod)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(if (active) okBg else MaterialTheme.colorScheme.surfaceContainerHigh)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (active) okFg else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (active) okBg else errBg
+            ) {
+                Text(
+                    text = if (active) activeText else inactiveText,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 0.3.sp
+                    ),
+                    color = if (active) okFg else errFg,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatChip(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = modifier
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    letterSpacing = 0.6.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpeedTile(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "speed_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "speed_fg"
+    )
+    val border = if (selected) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = border,
+        modifier = modifier.height(54.dp)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    letterSpacing = 0.2.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = fg.copy(alpha = if (selected) 0.88f else 0.72f),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomOverlayDock(
+    overlayRunning: Boolean,
+    engineName: String,
+    speedShort: String,
+    darkMode: Boolean,
+    onToggleOverlay: () -> Unit
+) {
+    val okColor = if (darkMode) ChessStatusColors.OkDark else ChessStatusColors.OkLight
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+        tonalElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.weight(0.9f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (overlayRunning) okColor else MaterialTheme.colorScheme.primary)
+                            )
+                            Text(
+                                text = if (overlayRunning) {
+                                    stringResource(R.string.dock_running, engineName)
+                                } else {
+                                    stringResource(R.string.dock_ready, engineName)
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = if (overlayRunning) "Ketuk berhenti untuk menutup" else "Kecepatan $speedShort",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            OverlayUiKit.sound()
+                            onToggleOverlay()
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = if (overlayRunning) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .height(52.dp)
+                            .testTag("toggle_overlay_button")
+                    ) {
+                        Icon(
+                            imageVector = if (overlayRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (overlayRunning) R.string.btn_stop_overlay else R.string.btn_start_overlay
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ThemeSwatchRow(
     selected: AppThemeId,
     customColorArgb: Int,
@@ -671,7 +1024,7 @@ private fun ThemeSwatchRow(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         AppThemeId.entries.forEach { theme ->
             val isSelected = theme == selected
@@ -732,7 +1085,7 @@ private fun ThemeSwatchRow(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(theme.labelRes),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -742,66 +1095,23 @@ private fun ThemeSwatchRow(
 
 @Composable
 private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
-    )
-}
-
-@Composable
-private fun PermissionItem(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    activeText: String,
-    inactiveText: String,
-    darkMode: Boolean,
-    onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier
-) {
-    val clickMod = if (onClick != null) {
-        Modifier.clickable {
-            OverlayUiKit.sound()
-            onClick()
-        }
-    } else {
-        Modifier
-    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(clickMod)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(12.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
         )
-        Spacer(modifier = Modifier.width(14.dp))
         Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f)
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary
         )
-        val (bg, fg) = if (active) {
-            if (darkMode) ChessStatusColors.OkContainerDark to ChessStatusColors.OkDark
-            else ChessStatusColors.OkContainerLight to ChessStatusColors.OkLight
-        } else {
-            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        }
-        Surface(shape = RoundedCornerShape(12.dp), color = bg) {
-            Text(
-                text = if (active) activeText else inactiveText,
-                style = MaterialTheme.typography.labelMedium,
-                color = fg,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-        }
     }
 }
 
@@ -824,12 +1134,27 @@ private fun EngineStatusPill(status: EngineStatus, darkMode: Boolean) {
             MaterialTheme.colorScheme.onErrorContainer
         )
     }
-    Surface(shape = RoundedCornerShape(12.dp), color = bg) {
-        Text(
-            text = stringResource(labelRes),
-            style = MaterialTheme.typography.labelMedium,
-            color = fg,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = bg,
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.30f))
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(fg)
+            )
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                color = fg
+            )
+        }
     }
 }

@@ -21,7 +21,8 @@ import kotlin.math.sin
  */
 class OverlayArrowView(
     context: Context,
-    private val stateProvider: () -> State
+    private val stateProvider: () -> State,
+    private val onOriginCheck: ((locX: Int, locY: Int) -> Unit)? = null
 ) : View(context) {
 
     data class State(
@@ -37,18 +38,21 @@ class OverlayArrowView(
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val locBuf = IntArray(2)
 
     override fun onDraw(c: Canvas) {
         val st = stateProvider()
         val ms = st.best
-        if (st.calib || ms == null || ms.isEmpty()) return
+        if (st.calib || ms == null || ms.isEmpty() || st.bs <= 0) return
 
         val colors = intArrayOf(OverlayUiKit.accentColor, 0xFFFFD60A.toInt(), 0xFF06B6D4.toInt())
 
-        val loc = IntArray(2)
-        getLocationOnScreen(loc)
-        val bxS = (st.bx - loc[0]).toFloat()
-        val byS = (st.by - loc[1]).toFloat()
+        getLocationOnScreen(locBuf)
+        val bxS = (st.bx - locBuf[0]).toFloat()
+        val byS = (st.by - locBuf[1]).toFloat()
+        if (locBuf[0] != st.bx || locBuf[1] != st.by) {
+            onOriginCheck?.invoke(locBuf[0], locBuf[1])
+        }
         val bsF = st.bs.toFloat()
         val sq = bsF / 8f
         val pc = st.shownPct

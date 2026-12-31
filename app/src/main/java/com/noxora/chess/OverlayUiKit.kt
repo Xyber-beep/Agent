@@ -104,20 +104,31 @@ object OverlayUiKit {
     fun m3Panel(c: Context, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = dpf(c, radiusDp.toFloat())
-        setColor(surfaceColor())
-        setStroke(dp(c, 1), outlineColor())
+        val topCol = ColorUtils.blendARGB(surfaceColor(), accentColor, if (darkMode) 0.14f else 0.08f)
+        val botCol = surfaceColor()
+        colors = intArrayOf(
+            ColorUtils.setAlphaComponent(topCol, if (darkMode) 0xF5 else 0xF8),
+            ColorUtils.setAlphaComponent(botCol, if (darkMode) 0xF2 else 0xF6)
+        )
+        orientation = GradientDrawable.Orientation.TOP_BOTTOM
+        setStroke(dp(c, 1), ColorUtils.setAlphaComponent(outlineColor(), 0xCC))
     }
+
+    fun m3DividerColor(): Int = ColorUtils.setAlphaComponent(outlineColor(), if (darkMode) 0x66 else 0x88)
 
     fun m3Chip(c: Context, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = dpf(c, radiusDp.toFloat())
         setColor(chipColor())
+        setStroke(dp(c, 1), ColorUtils.setAlphaComponent(outlineColor(), if (darkMode) 0x55 else 0x66))
     }
 
     fun m3Accent(c: Context, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = dpf(c, radiusDp.toFloat())
-        setColor(accentColor)
+        val endCol = ColorUtils.blendARGB(accentColor, Color.BLACK, 0.18f)
+        colors = intArrayOf(accentColor, endCol)
+        orientation = GradientDrawable.Orientation.TL_BR
     }
 
     fun m3BubbleRing(c: Context, active: Boolean): android.graphics.drawable.GradientDrawable =

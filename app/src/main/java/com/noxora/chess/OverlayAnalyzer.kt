@@ -118,7 +118,9 @@ class OverlayAnalyzer(
         val hist = mutableListOf<String>()
         val old = sp.getString("hist", "") ?: ""
         if (old.isNotEmpty()) hist.addAll(old.split(" ").filter { it.isNotEmpty() })
-        var synced = sp.getBoolean("synced", false)
+        // Always re-verify board position & orientation on launch so a previous
+        // game's flip (White vs Black) never draws arrows upside-down.
+        var synced = false
         flip = sp.getBoolean("flip", false)
         base = sp.getString("base", "startpos") ?: "startpos"
         baseW = sp.getBoolean("baseW", true)
@@ -140,8 +142,6 @@ class OverlayAnalyzer(
 
         val cache = HashMap<String, Array<String>>()
         val pctCache = HashMap<String, IntArray>()
-
-        val (sw, sh) = callbacks.getScreenSize()
 
         while (running) {
             Thread.sleep(25)
@@ -167,10 +167,12 @@ class OverlayAnalyzer(
             val textMode = callbacks.isTextMode()
             val side = callbacks.getSideMode()
 
+            val (sw, sh) = callbacks.getScreenSize()
+
             updateOverlayRects()
 
             if (!manual && !(textMode && dark(bm, sw, sh)) &&
-                (force || ((!synced || (lostAt > 0 && nowMs - lostAt > 2500)) && nowMs - scanned > 1800))
+                (force || ((!synced || (lostAt > 0 && nowMs - lostAt > 2000)) && nowMs - scanned > 1500))
             ) {
                 val (bx, by, bs) = callbacks.getBoardBounds()
                 val w = min(sw, bm.width)
@@ -178,22 +180,35 @@ class OverlayAnalyzer(
                 if (w < 64 || h < 64) continue
                 val px = IntArray(w * h)
                 bm.getPixels(px, 0, w, 0, 0, w, h)
-                val q = bs / 8
-                val keepLocked = bx >= 0 && by >= 0 && q >= 8 && bx + q * 8 <= w && by + q * 8 <= h &&
-                    (BoardDetector.edges(px, w, bx, by, q, 32) >= 130 ||
-                        BoardDetector.edges(px, w, bx, by, q, 20) >= 135)
+                val sx = if (bm.width > 0 && bm.width != sw) sw.toFloat() / bm.width else 1f
+                val sy = if (bm.height > 0 && bm.height != sh) sh.toFloat() / bm.height else 1f
+                val bmBx = if (sx != 1f) (bx / sx).toInt() else bx
+                val bmBy = if (sy != 1f) (by / sy).toInt() else by
+                val bmBs = if (sx != 1f) (bs / sx).toInt() else bs
+                val q = bmBs / 8
+                val keepLocked = !force &&
+                    BoardDetector.verifyBoard(px, w, h, bmBx, bmBy, q)
                 var f = if (keepLocked) {
                     intArrayOf(bx, by, bs)
                 } else {
-                    BoardDetector.find(px, w, h)
+                    BoardDetector.find(px, w, h)?.let { det ->
+                        intArrayOf(
+                            (det[0] * sx).toInt(),
+                            (det[1] * sy).toInt(),
+                            (det[2] * sx).toInt()
+                        )
+                    }
                 }
                 scanned = nowMs
-                if (f != null && locked && !force) {
+                if (f != null && locked && !force && !keepLocked) {
                     val c = scan(bm, f[0], f[1], f[2])
                     if (!same(board, c, flip) && !same(ChessUtils.startBoard(), c, false) &&
                         !same(ChessUtils.startBoard(), c, true)
                     ) {
-                        f = intArrayOf(bx, by, bs)
+                        // Only keep old bounds if they still pass strict verification
+                        if (BoardDetector.verifyBoard(px, w, h, bmBx, bmBy, q)) {
+                            f = intArrayOf(bx, by, bs)
+                        }
                     }
                 }
                 force = false
@@ -366,13 +381,24 @@ class OverlayAnalyzer(
                 baseW = true
                 val startB = ChessUtils.startBoard()
                 val startMoves = ChessRules.legalMovesFrom("startpos", true, emptyList())
-                for (k in 0..1) {
+                val order = when (side) {
+                    1 -> intArrayOf(0)
+                    2 -> intArrayOf(1)
+                    else -> {
+                        // Prefer whichever orientation matches startpos better (prevents wrong flip!)
+                        val mF = ChessUtils.miss(startB, g, false)
+                        val mT = ChessUtils.miss(startB, g, true)
+                        if (mT < mF) intArrayOf(1, 0) else intArrayOf(0, 1)
+                    }
+                }
+                for (k in order) {
                     if (synced) break
                     val fl = k == 1
-                    if (side > 0 && fl != (side == 2)) continue
                     flip = fl
                     if (same(startB, g, fl) || (still >= 650 && sameSoft(startB, g, fl))) {
                         hist.clear()
+                        cache.clear()
+                        pctCache.clear()
                         board = startB
                         synced = true
                     } else {
@@ -381,6 +407,8 @@ class OverlayAnalyzer(
                             if (same(nb, g, fl)) {
                                 hist.clear()
                                 hist.add(m)
+                                cache.clear()
+                                pctCache.clear()
                                 board = nb
                                 synced = true
                                 break
@@ -390,6 +418,8 @@ class OverlayAnalyzer(
                 }
                 if (!synced && still >= 280 && !g.contentEquals(failed)) {
                     if (catchUp(hist, g)) {
+                        cache.clear()
+                        pctCache.clear()
                         synced = true
                         board = replay(hist)
                     } else {
@@ -398,6 +428,8 @@ class OverlayAnalyzer(
                 }
                 if (!synced && still >= 450 && readPos(bm, g, null)) {
                     hist.clear()
+                    cache.clear()
+                    pctCache.clear()
                     board = ChessUtils.rootBoard(base)
                     synced = true
                 }
@@ -752,7 +784,8 @@ class OverlayAnalyzer(
         val side = callbacks.getSideMode()
         var g = grid
         if (side > 0) flip = side == 2
-        else if (!callbacks.isTextMode()) {
+        else if (!callbacks.isTextMode() && prev == null) {
+            // Only auto-orient via average piece rows when starting fresh (never invert mid-game!)
             val gg = scan(m)
             flip = upside(gg, flip)
             g = gg
@@ -803,8 +836,8 @@ class OverlayAnalyzer(
         if (nw == 0 || nb == 0) return old
         val d = w / nw - b / nb
         return when {
-            d > 1f -> false
-            d < -1f -> true
+            d > 1.8f -> false
+            d < -1.8f -> true
             else -> old
         }
     }

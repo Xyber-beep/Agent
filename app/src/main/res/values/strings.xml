@@ -3,7 +3,7 @@
     <string name="app_name">Chess blossom</string>
     <string name="accessibility_service_label">Chess blossom Aksesibilitas</string>
     <string name="auto_desc">Untuk membaca teks papan dan autoplay ketukan kotak. Tidak menyimpan atau mengirim data apa pun.</string>
-    <string name="hero_subtitle">Stockfish • Material Design 3 Overlay</string>
+    <string name="hero_subtitle">Analisis catur real-time</string>
     <string name="section_permissions">IZIN</string>
     <string name="section_engine">ENGINE STOCKFISH</string>
     <string name="section_speed">KECEPATAN</string>
@@ -18,8 +18,8 @@
     <string name="status_ready">Siap</string>
     <string name="status_need_nnue">Perlu NNUE</string>
     <string name="status_missing">Tidak ada</string>
-    <string name="engine_title">Pilih Stockfish</string>
-    <string name="engine_subtitle">3 panah beda bidak • peluang %</string>
+    <string name="engine_title">Stockfish</string>
+    <string name="engine_subtitle">Pilih versi engine</string>
     <string name="theme_title">Pilih tema warna</string>
     <string name="theme_subtitle">Mendukung mode gelap &amp; terang</string>
     <string name="theme_dark_mode">Mode gelap</string>
@@ -67,7 +67,18 @@
     <string name="nnue_copying_title">Menyimpan file NNUE…</string>
     <string name="nnue_copying_sub">Menyesuaikan memori engine otomatis</string>
     <string name="nnue_missing_title">File NNUE SF 19 belum dipilih</string>
-    <string name="nnue_missing_sub">SF 19 memakai 1 jaringan penuh (tanpa small net resmi). Unggah .nnue atau pilih SF 16/18 Lite.</string>
+    <string name="nnue_missing_sub">SF 19 memakai 1 jaringan penuh. Unggah .nnue atau pilih SF 16/18 Lite.</string>
     <string name="abi_badge_format">ABI: %1$s</string>
-    <string name="touch_hint">Sentuhan layar tembus aktif — panah tidak memblokir papan</string>
+    <string name="perm_overlay_short">Overlay</string>
+    <string name="perm_capture_short">Rekam</string>
+    <string name="perm_accessibility_short">Akses</string>
+    <string name="stat_hash">Hash</string>
+    <string name="stat_threads">Thread</string>
+    <string name="stat_network">Jaringan</string>
+    <string name="stat_builtin">Bawaan</string>
+    <string name="learn_card_title">Belajar &amp; Replay</string>
+    <string name="learn_card_empty">Rekam &amp; putar ulang pertandingan otomatis</string>
+    <string name="learn_card_count">%1$d pertandingan tersimpan</string>
+    <string name="dock_ready">Siap • %1$s</string>
+    <string name="dock_running">Overlay aktif • %1$s</string>
 </resources>
