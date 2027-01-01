@@ -78,10 +78,12 @@ class OverlayService : Service() {
     private var statusText = "Menunggu papan"
     private var menuOpen = false
     private var latestBitmap: Bitmap? = null
-    private val captureBitmaps = arrayOfNulls<Bitmap>(2)
+    private val captureBitmaps = arrayOfNulls<Bitmap>(3)
     private var captureIdx = 0
     private var captureBuf: ByteBuffer? = null
     private var captureRow: ByteArray? = null
+    @Volatile private var cachedBubbleRect: IntArray? = null
+    @Volatile private var cachedMenuRect: IntArray? = null
 
     private lateinit var wm: WindowManager
     private var mp: MediaProjection? = null
@@ -162,8 +164,16 @@ class OverlayService : Service() {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra("data")
         }
+        if (dataIntent == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        mp = mpm.getMediaProjection(intent.getIntExtra("code", 0), dataIntent!!)
+        mp = mpm.getMediaProjection(intent.getIntExtra("code", 0), dataIntent)
+        if (mp == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         mp?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 screen = false
@@ -175,9 +185,9 @@ class OverlayService : Service() {
             }
         }, ui)
 
-        ir = ImageReader.newInstance(sw, sh, PixelFormat.RGBA_8888, 2)
+        ir = ImageReader.newInstance(max(64, sw), max(64, sh), PixelFormat.RGBA_8888, 2)
         vd = mp?.createVirtualDisplay(
-            "nx", sw, sh, densityDpi,
+            "nx", max(64, sw), max(64, sh), densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             ir?.surface, null, null
         )
@@ -203,6 +213,7 @@ class OverlayService : Service() {
                     ui.post { syncArrowWindow() }
                 }
                 override fun isBubbleOrMenuVisible(): List<View> = listOfNotNull(bubble, menu)
+                override fun getOverlayRects(): Pair<IntArray?, IntArray?> = cachedBubbleRect to cachedMenuRect
                 override fun isScreenActive(): Boolean = screen
                 override fun isCalibrating(): Boolean = calib
                 override fun isAutoPlay(): Boolean = autoPlay
@@ -224,6 +235,8 @@ class OverlayService : Service() {
             }
         )
 
+        analyzer.force = true
+        analyzer.locked = false
         screen = true
         on = true
         stateVersion++
@@ -239,15 +252,19 @@ class OverlayService : Service() {
                             themeChanged = false
                             ui.post { applyThemeToOverlay() }
                         }
-                        val img = ir?.acquireLatestImage()
-                        if (img != null) {
-                            try {
-                                copyFrame(img)?.let { latestBitmap = it }
-                            } finally {
-                                img.close()
+                        try {
+                            val img = ir?.acquireLatestImage()
+                            if (img != null) {
+                                try {
+                                    copyFrame(img)?.let { latestBitmap = it }
+                                } finally {
+                                    try { img.close() } catch (_: Throwable) {}
+                                }
                             }
+                        } catch (t: Throwable) {
+                            Log.w("ChessBlossom", "Frame capture skipped: ${t.javaClass.simpleName}")
                         }
-                        latestBitmap
+                        latestBitmap?.takeIf { !it.isRecycled }
                     }
                 } catch (t: Throwable) {
                     if (!analyzer.running) break
@@ -274,7 +291,7 @@ class OverlayService : Service() {
         val rowStride = plane.rowStride
 
         val slot = captureIdx
-        captureIdx = slot xor 1
+        captureIdx = (slot + 1) % captureBitmaps.size
         var bmp = captureBitmaps[slot]
         if (bmp == null || bmp.isRecycled || bmp.width != w || bmp.height != h) {
             bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -393,7 +410,12 @@ class OverlayService : Service() {
             lp.width = bs
             lp.height = bs
             lp.alpha = ARROW_TOUCH_SAFE_ALPHA
-            if (av.isAttachedToWindow) wm.updateViewLayout(av, lp)
+            if (av.isAttachedToWindow) {
+                try {
+                    wm.updateViewLayout(av, lp)
+                } catch (_: Exception) {
+                }
+            }
         }
         if (av.visibility != View.VISIBLE) av.visibility = View.VISIBLE
         av.invalidate()
@@ -557,11 +579,16 @@ class OverlayService : Service() {
                         }
                         bp.x = (px + (e.rawX - sx).toInt()).coerceIn(0, sw - v.width)
                         bp.y = (py + (e.rawY - sy).toInt()).coerceIn(0, sh - v.height)
-                        wm.updateViewLayout(v, bp)
+                        try {
+                            wm.updateViewLayout(v, bp)
+                        } catch (_: Exception) {
+                        }
                         if (menuOpen) positionMenu()
+                        updateOverlayRectCache()
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         v.animate().scaleX(1f).scaleY(1f).setDuration(180).start()
+                        updateOverlayRectCache()
                         if (!moved && e.action == MotionEvent.ACTION_UP) {
                             OverlayUiKit.sound()
                             toggleMenu()
@@ -572,8 +599,9 @@ class OverlayService : Service() {
             }
         })
         wm.addView(bubble, bubblePos)
+        bubble?.post { updateOverlayRectCache() }
 
-        // 4. Compact Material Design 3 Pro HUD Menu
+        // 4. Compact HUD Menu
         val m = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = OverlayUiKit.m3Panel(this@OverlayService, 22)
@@ -794,6 +822,28 @@ class OverlayService : Service() {
         tv?.setTextColor(if (active) Color.WHITE else OverlayUiKit.textColor())
     }
 
+    private fun updateOverlayRectCache() {
+        val loc = IntArray(2)
+        cachedBubbleRect = bubble?.let { v ->
+            if (v.isAttachedToWindow && v.visibility == View.VISIBLE && v.width > 0 && v.height > 0) {
+                try {
+                    v.getLocationOnScreen(loc)
+                    intArrayOf(loc[0], loc[1], loc[0] + v.width, loc[1] + v.height)
+                } catch (_: Exception) { null }
+            } else null
+        }
+        cachedMenuRect = if (menuOpen) {
+            menu?.let { v ->
+                if (v.isAttachedToWindow && v.visibility == View.VISIBLE && v.width > 0 && v.height > 0) {
+                    try {
+                        v.getLocationOnScreen(loc)
+                        intArrayOf(loc[0], loc[1], loc[0] + v.width, loc[1] + v.height)
+                    } catch (_: Exception) { null }
+                } else null
+            }
+        } else null
+    }
+
     private fun toggleMenu() {
         menuOpen = !menuOpen
         updateBubbleDot()
@@ -804,10 +854,15 @@ class OverlayService : Service() {
             m.alpha = 0f
             m.scaleX = 0.92f
             m.scaleY = 0.92f
-            m.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
+            m.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180)
+                .withEndAction { updateOverlayRectCache() }.start()
         } else {
+            cachedMenuRect = null
             m.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(140)
-                .withEndAction { m.visibility = View.GONE }.start()
+                .withEndAction {
+                    m.visibility = View.GONE
+                    updateOverlayRectCache()
+                }.start()
         }
     }
 
@@ -821,7 +876,11 @@ class OverlayService : Service() {
         var y = bp.y + OverlayUiKit.dp(this, 62)
         if (y + mh > sh - margin) y = max(margin, bp.y - mh - OverlayUiKit.dp(this, 8))
         mp.y = y
-        wm.updateViewLayout(menu, mp)
+        try {
+            wm.updateViewLayout(menu, mp)
+        } catch (_: Exception) {
+        }
+        menu?.post { updateOverlayRectCache() }
     }
 
     private fun resize(delta: Int) {
@@ -831,7 +890,10 @@ class OverlayService : Service() {
         val p = f.layoutParams as WindowManager.LayoutParams
         p.width = bs
         p.height = bs
-        wm.updateViewLayout(f, p)
+        try {
+            wm.updateViewLayout(f, p)
+        } catch (_: Exception) {
+        }
         f.invalidate()
     }
 
@@ -953,16 +1015,37 @@ class OverlayService : Service() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         if (!::wm.isInitialized) return
+        val newW: Int
+        val newH: Int
+        val densityDpi: Int
         if (Build.VERSION.SDK_INT >= 30) {
             val bounds = wm.currentWindowMetrics.bounds
-            sw = bounds.width()
-            sh = bounds.height()
+            newW = bounds.width()
+            newH = bounds.height()
+            densityDpi = newConfig.densityDpi.takeIf { it > 0 } ?: resources.configuration.densityDpi
         } else {
             val d = DisplayMetrics()
             @Suppress("DEPRECATION")
             wm.defaultDisplay.getRealMetrics(d)
-            sw = d.widthPixels
-            sh = d.heightPixels
+            newW = d.widthPixels
+            newH = d.heightPixels
+            densityDpi = d.densityDpi
+        }
+        val sizeChanged = newW != sw || newH != sh
+        sw = newW
+        sh = newH
+        if (sizeChanged && newW >= 64 && newH >= 64) {
+            try {
+                val oldIr = ir
+                val newIr = ImageReader.newInstance(newW, newH, PixelFormat.RGBA_8888, 2)
+                vd?.resize(newW, newH, densityDpi)
+                vd?.surface = newIr.surface
+                ir = newIr
+                latestBitmap = null
+                oldIr?.close()
+            } catch (t: Throwable) {
+                Log.w("ChessBlossom", "Display resize failed: ${t.javaClass.simpleName}")
+            }
         }
         winOffX = 0
         winOffY = 0
@@ -971,7 +1054,10 @@ class OverlayService : Service() {
             analyzer.force = true
             analyzer.locked = false
         }
-        ui.post { syncArrowWindow() }
+        ui.post {
+            syncArrowWindow()
+            updateOverlayRectCache()
+        }
     }
 
     override fun onDestroy() {
@@ -980,11 +1066,18 @@ class OverlayService : Service() {
         screen = false
         stateVersion++
         if (::stockfish.isInitialized) stockfish.stop()
-        vd?.release()
-        mp?.stop()
-        ir?.close()
+        try { vd?.release() } catch (_: Exception) {}
+        try { mp?.stop() } catch (_: Exception) {}
+        try { ir?.close() } catch (_: Exception) {}
         for (v in listOfNotNull(arrowView, bubble, menu, frameView)) {
-            if (v.isAttachedToWindow) wm.removeView(v)
+            if (v.isAttachedToWindow) {
+                try { wm.removeView(v) } catch (_: Exception) {}
+            }
+        }
+        latestBitmap = null
+        for (i in captureBitmaps.indices) {
+            try { captureBitmaps[i]?.recycle() } catch (_: Exception) {}
+            captureBitmaps[i] = null
         }
         bubbleLogoBmp?.recycle()
         bubbleLogoBmp = null

@@ -126,7 +126,8 @@ class MainActivity : ComponentActivity() {
                             viewModel.refresh()
                             showLearn = true
                         },
-                        onToggleOverlay = { handleToggleOverlay() }
+                        onToggleOverlay = { handleToggleOverlay() },
+                        onSetUserName = { viewModel.setUserName(it) }
                     )
                 }
             }

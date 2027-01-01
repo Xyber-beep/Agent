@@ -22,11 +22,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
@@ -46,6 +50,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +61,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -63,10 +69,12 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -108,9 +116,11 @@ fun MainScreen(
     onSetCustomColor: (Int) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onOpenLearn: () -> Unit,
-    onToggleOverlay: () -> Unit
+    onToggleOverlay: () -> Unit,
+    onSetUserName: (String) -> Unit
 ) {
     var showThemeSheet by remember { mutableStateOf(false) }
+    var showEditNameDialog by remember { mutableStateOf(false) }
     val bgColor = MaterialTheme.colorScheme.background
     val engineName = ChessUtils.ENGINE_NAMES[state.engineIndex.coerceIn(0, ChessUtils.ENGINE_NAMES.lastIndex)]
     val speedLabel = ChessUtils.SPEED_MODES[state.speedMode.coerceIn(0, ChessUtils.SPEED_MODES.lastIndex)]
@@ -119,17 +129,44 @@ fun MainScreen(
     Scaffold(
         containerColor = bgColor,
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                TopAppBar(
-                    title = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    ),
+                    tonalElevation = 2.dp,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(58.dp)
+                            .padding(start = 20.dp, end = 6.dp)
+                    ) {
                         Text(
                             text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.2).sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                    },
-                    actions = {
                         IconButton(
                             onClick = {
                                 OverlayUiKit.sound()
@@ -154,13 +191,8 @@ fun MainScreen(
                                 contentDescription = stringResource(R.string.theme_title)
                             )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = bgColor,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                    )
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    }
+                }
             }
         },
         bottomBar = {
@@ -192,7 +224,11 @@ fun MainScreen(
                     state = state,
                     engineName = engineName,
                     speedLabel = speedLabel,
-                    speedShort = speedShort
+                    speedShort = speedShort,
+                    onEditName = {
+                        OverlayUiKit.sound()
+                        showEditNameDialog = true
+                    }
                 )
 
                 // PERMISSIONS 3-COLUMN BENTO GRID
@@ -653,6 +689,97 @@ fun MainScreen(
             }
         }
     }
+    if (state.userName.isBlank() || showEditNameDialog) {
+        NameEntryDialog(
+            initialName = state.userName,
+            isFirstTime = state.userName.isBlank(),
+            onDismiss = { showEditNameDialog = false },
+            onSave = { name ->
+                OverlayUiKit.sound()
+                onSetUserName(name)
+                showEditNameDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun NameEntryDialog(
+    initialName: String,
+    isFirstTime: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var draft by remember(initialName, isFirstTime) { mutableStateOf(initialName) }
+    val trimmed = draft.trim()
+    val canSave = trimmed.isNotEmpty()
+
+    AlertDialog(
+        onDismissRequest = { if (!isFirstTime) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !isFirstTime,
+            dismissOnClickOutside = !isFirstTime
+        ),
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        title = {
+            Text(
+                text = stringResource(
+                    if (isFirstTime) R.string.name_dialog_title else R.string.name_dialog_edit_title
+                ),
+                style = MaterialTheme.typography.headlineSmall
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.name_dialog_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { if (it.length <= 28) draft = it },
+                    label = { Text(stringResource(R.string.name_dialog_label)) },
+                    placeholder = { Text(stringResource(R.string.name_dialog_placeholder)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { if (canSave) onSave(trimmed) }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("user_name_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(trimmed) },
+                enabled = canSave,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("save_user_name_button")
+            ) {
+                Text(text = stringResource(R.string.name_dialog_save))
+            }
+        },
+        dismissButton = if (!isFirstTime) {
+            {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(text = stringResource(R.string.name_dialog_cancel))
+                }
+            }
+        } else null
+    )
 }
 
 @Composable
@@ -660,7 +787,8 @@ private fun HeroShowcaseCard(
     state: MainUiState,
     engineName: String,
     speedLabel: String,
-    speedShort: String
+    speedShort: String,
+    onEditName: () -> Unit
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val statusDotColor = when {
@@ -668,12 +796,21 @@ private fun HeroShowcaseCard(
         state.engineStatus == EngineStatus.Ready -> primary
         else -> if (state.darkMode) ChessStatusColors.WarnDark else ChessStatusColors.WarnLight
     }
+    val heroTitle = when {
+        state.userName.isNotBlank() && state.overlayRunning -> "${state.userName} • Overlay aktif"
+        state.userName.isNotBlank() -> state.userName
+        state.overlayRunning -> "Overlay aktif"
+        else -> stringResource(R.string.hero_subtitle)
+    }
 
     Surface(
+        onClick = onEditName,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("edit_user_name_card")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -706,13 +843,25 @@ private fun HeroShowcaseCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = if (state.overlayRunning) "Overlay aktif" else stringResource(R.string.hero_subtitle),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = heroTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.hero_edit_name_desc),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
                 Text(
                     text = "$engineName • $speedLabel ($speedShort)",
                     style = MaterialTheme.typography.bodySmall,

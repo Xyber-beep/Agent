@@ -81,4 +81,12 @@
     <string name="learn_card_count">%1$d pertandingan tersimpan</string>
     <string name="dock_ready">Siap • %1$s</string>
     <string name="dock_running">Overlay aktif • %1$s</string>
+    <string name="name_dialog_title">Selamat datang</string>
+    <string name="name_dialog_edit_title">Ubah nama</string>
+    <string name="name_dialog_subtitle">Masukkan nama yang akan ditampilkan di halaman utama.</string>
+    <string name="name_dialog_label">Nama</string>
+    <string name="name_dialog_placeholder">Contoh: Dimas</string>
+    <string name="name_dialog_save">Simpan</string>
+    <string name="name_dialog_cancel">Batal</string>
+    <string name="hero_edit_name_desc">Ubah nama</string>
 </resources>

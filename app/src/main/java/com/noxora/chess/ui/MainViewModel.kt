@@ -46,7 +46,8 @@ data class MainUiState(
     val themeId: AppThemeId = AppThemeId.RUBY,
     val customColorArgb: Int = AppThemeId.DEFAULT_CUSTOM_COLOR,
     val darkMode: Boolean = true,
-    val deviceAbi: String = "arm64-v8a"
+    val deviceAbi: String = "arm64-v8a",
+    val userName: String = ""
 )
 
 data class LearnUiState(
@@ -98,6 +99,7 @@ class ChessBlossomViewModel(application: Application) : AndroidViewModel(applica
         val savedTheme = AppThemeId.fromKey(uiPrefs.getString("theme_id", AppThemeId.RUBY.key))
         val savedCustomColor = uiPrefs.getInt("custom_color", AppThemeId.DEFAULT_CUSTOM_COLOR)
         val savedDark = uiPrefs.getBoolean("dark_mode", true)
+        val savedUserName = uiPrefs.getString("user_name", "")?.trim().orEmpty()
         val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
 
         OverlayUiKit.applyTheme(savedTheme.effectiveAccent(savedCustomColor), savedDark)
@@ -120,7 +122,8 @@ class ChessBlossomViewModel(application: Application) : AndroidViewModel(applica
                 themeId = savedTheme,
                 customColorArgb = savedCustomColor,
                 darkMode = savedDark,
-                deviceAbi = primaryAbi
+                deviceAbi = primaryAbi,
+                userName = savedUserName
             )
         }
         _learnState.update { it.copy(games = games, cacheBytes = cacheBytes) }
@@ -149,6 +152,13 @@ class ChessBlossomViewModel(application: Application) : AndroidViewModel(applica
         OverlayUiKit.applyTheme(_mainState.value.themeId.effectiveAccent(_mainState.value.customColorArgb), dark)
         OverlayService.themeChanged = true
         _mainState.update { it.copy(darkMode = dark) }
+    }
+
+    fun setUserName(raw: String) {
+        val clean = raw.trim().replace(Regex("\\s+"), " ").take(28)
+        if (clean.isEmpty()) return
+        uiPrefs.edit().putString("user_name", clean).apply()
+        _mainState.update { it.copy(userName = clean) }
     }
 
     fun selectEngine(index: Int) {
